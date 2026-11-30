@@ -51,6 +51,18 @@ La coordinación de espacios de trabajo es por proceso: abrir procesos separados
 - **Conectar tokens de sesión** es opcional: añade un adaptador a `statusLine` y conserva el comando anterior. Reinicia las sesiones de Claude abiertas para aplicarlo. Solo aporta el total de tokens de la última sesión que entregó datos y nunca sustituye las cuotas de la cuenta. **Desconectar tokens de sesión** restaura la línea anterior, siempre que no la hayas cambiado después. No se leen conversaciones ni se copian credenciales; solo se guardan métricas numéricas. Una configuración de proyecto que sustituya `statusLine` puede impedir la lectura de tokens de sesión.
 
 
+## Atajos de edición
+
+Cuando un panel de terminal tiene el foco del teclado:
+
+| Atajo | Acción |
+| --- | --- |
+| ⌥← / ⌥→ | Retroceder / avanzar una palabra |
+| ⌘← / ⌘→ | Ir al principio / final de la línea |
+| Ctrl+A / Ctrl+E | Alternativas para ir al principio / final de la línea |
+
+Los nuevos atajos con flechas envían las secuencias habituales Meta+B/Meta+F y Ctrl+A/Ctrl+E a la terminal activa sin ejecutar el comando. Funcionan con los atajos Emacs habituales de Zsh y Bash; las aplicaciones interactivas, las shells remotas y los modos Vi o personalizados las interpretan según su propia configuración. Los campos de texto mantienen sus atajos nativos de macOS y se conservan las combinaciones con Option para escribir caracteres.
+
 ## Enlaces inteligentes (inspirados en iTerm2, sin añadir peso)
 
 En el terminal, haz **⌘+clic** sobre una URL HTTP/HTTPS para abrirla en el navegador predeterminado. También puedes hacer clic derecho en el enlace y elegir **Abrir enlace** o **Copiar enlace**. Las rutas locales usan el mismo gesto: las carpetas se abren en Finder, los HTML en el navegador predeterminado, las imágenes en Vista Previa y los demás documentos en su aplicación predeterminada de macOS. Las aplicaciones y los ejecutables se muestran en Finder. Su menú ofrece **Abrir**, **Mostrar en Finder** y **Copiar ruta**, con el aviso de copia habitual; **Mostrar en Finder** siempre selecciona el elemento sin abrirlo. Se admiten rutas absolutas, `~/…`, relativas (desde la carpeta actual de la sesión), nombres como `README.md`, URLs locales `file://` y referencias `archivo:línea:columna`. Para rutas con espacios, usa comillas, acentos graves o escapa los espacios con `\`. Las sesiones SSH dedicadas mantienen solo los enlaces web; Finder trabaja con archivos locales.

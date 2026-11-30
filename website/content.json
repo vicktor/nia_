@@ -328,12 +328,12 @@
       "es": [
         "Pequeños gestos, menos fricción",
         "Copia al seleccionar, selección de palabras, líneas o rectángulos y rutas desde Finder.",
-        "⌘C/⌘V, arrastrar archivos con rutas escapadas y doble Escape para limpiar la línea con bindings tipo Emacs. El aviso nativo de copia forma parte de la nueva línea de desarrollo."
+        "⌘C/⌘V, ⌥←/→ para saltar palabras y ⌘←/→ para ir al principio/final de línea. Arrastra archivos con rutas escapadas y usa doble Escape para limpiar la línea. Los atajos de edición usan bindings tipo Emacs; las aplicaciones pueden personalizarlos. La copia muestra un aviso nativo."
       ],
       "en": [
         "Small gestures, less friction",
         "Copy on selection, word, line or rectangular selection, and paths from Finder.",
-        "⌘C/⌘V, dropped files with shell-escaped paths and double Escape to clear a line with Emacs-style bindings. The native copy confirmation belongs to the new development line."
+        "⌘C/⌘V, ⌥←/→ to move by word and ⌘←/→ for beginning/end of line. Drop files with shell-escaped paths and use double Escape to clear a line. Editing shortcuts use Emacs-style bindings; applications may customize them. Copying shows a native confirmation."
       ]
     },
     {

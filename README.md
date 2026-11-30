@@ -51,6 +51,18 @@ This workspace coordination is per process: launching separate app processes cre
 - **Connect session tokens** is optional: it adds a `statusLine` adapter while preserving the previous command. Restart open Claude sessions to load it. This adapter supplies only the last reporting session's token total and never replaces account quotas. **Disconnect session tokens** restores the previous status line unless you changed it afterwards. Transcripts and credentials are not read or copied; only numeric metrics are stored. Project settings overriding `statusLine` can prevent session token reports.
 
 
+## Editing shortcuts
+
+While a terminal pane has keyboard focus:
+
+| Shortcut | Action |
+| --- | --- |
+| ⌥← / ⌥→ | Move backward / forward one word |
+| ⌘← / ⌘→ | Move to the beginning / end of the line |
+| Ctrl+A / Ctrl+E | Alternative shortcuts for beginning / end of the line |
+
+The new arrow shortcuts send the standard Meta+B/Meta+F and Ctrl+A/Ctrl+E sequences to the active terminal without submitting the command. They work with the usual Emacs bindings in Zsh and Bash; interactive applications, remote shells and custom or Vi keymaps interpret the sequences according to their own bindings. Text fields keep their native macOS shortcuts, and Option combinations used to type characters are preserved.
+
 ## Smart links (iTerm2-inspired, lightweight)
 
 In the visible terminal output, **⌘-click** a detected HTTP/HTTPS URL to open it in your default browser. Right-click on a link for **Open link** and **Copy link**. Local paths use the same gesture: folders open in Finder, HTML files in the default browser, images in Preview and other documents in their default macOS application. Applications and executable files are revealed in Finder. Their menu offers **Open**, **Show in Finder** and **Copy path**, with the existing copy toast; **Show in Finder** always reveals the item without opening it. Absolute paths, `~/…`, relative paths (resolved against the session's current directory), filenames such as `README.md`, local `file://` URLs and `file:line:column` references are supported. Quote paths containing spaces, enclose them in backticks or escape the spaces with `\`. Dedicated SSH sessions keep web links only; Finder targets local files.

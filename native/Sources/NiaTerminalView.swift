@@ -785,8 +785,9 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         // AppKit may ask every subview whether it handles a key equivalent.
-        // Only the actual first responder may consume Cmd+C / Cmd+V.
+        // Only the actual first responder may consume terminal shortcuts.
         guard window?.firstResponder === self else { return false }
+        if handleEditingShortcut(with: event) { return true }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if mods.contains(.command) && !mods.contains(.option) && !mods.contains(.control),
            let key = event.charactersIgnoringModifiers?.lowercased() {
@@ -929,7 +930,25 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
         }
     }
 
+    private func handleEditingShortcut(with event: NSEvent) -> Bool {
+        // Arrow events may also carry numericPad/function/capsLock flags.
+        // Keep Shift and mixed modifiers distinct from these editing shortcuts.
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let bytes: [UInt8]
+        switch (event.keyCode, modifiers) {
+        case (123, .option): bytes = [27, 98]  // Meta+B: backward word
+        case (124, .option): bytes = [27, 102] // Meta+F: forward word
+        case (123, .command): bytes = [1]     // Ctrl+A: beginning of line
+        case (124, .command): bytes = [5]     // Ctrl+E: end of line
+        default: return false
+        }
+        flushPendingEscape()
+        sendInput(bytes)
+        return true
+    }
+
     override func keyDown(with event: NSEvent) {
+        if handleEditingShortcut(with: event) { return }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) {
             flushPendingEscape()
