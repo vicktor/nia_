@@ -4,6 +4,7 @@ mod storage;
 mod history;
 mod terminal;
 mod session_resume;
+mod session_activity;
 mod persistence;
 mod pty_input;
 mod update_archive;
@@ -85,7 +86,17 @@ pub struct NiaCore {
 struct AIQuery { session_id: String, question: String }
 
 #[derive(Serialize)]
-struct SessionInfo<'a> { id: &'a str, display_name: String, cwd: &'a str, closed: bool, dismissed: bool, venv: &'a Option<String>, color: String, remote_host: Option<String> }
+struct SessionInfo<'a> {
+    id: &'a str,
+    display_name: String,
+    cwd: &'a str,
+    closed: bool,
+    dismissed: bool,
+    venv: &'a Option<String>,
+    color: String,
+    remote_host: Option<String>,
+    has_activity: bool,
+}
 #[derive(Serialize, Clone)]
 struct CellData { t: String, fg: i32, bg: i32, flags: u8, wide: bool, continuation: bool }
 #[derive(Serialize)]
@@ -566,13 +577,38 @@ pub unsafe extern "C" fn nia_command_marks(p: *mut NiaCore, session: *const c_ch
 
 #[no_mangle]
 pub unsafe extern "C" fn nia_sessions(p: *mut NiaCore) -> *mut c_char {
-    if p.is_null() { return to_c("[]"); }
+    if p.is_null() {
+        return to_c("[]");
+    }
     let core = &mut *p;
     let dismissed = match core.store.dismissed_sessions() {
         Ok(ids) => ids,
-        Err(error) => { core.set_error(error); return to_c("null"); }
+        Err(error) => {
+            core.set_error(error);
+            return to_c("null");
+        }
     };
-    let records: Vec<_> = core.records.iter().map(|r| SessionInfo { id: &r.id, display_name: core.store.session_title(&r.id).unwrap_or_else(|_| r.id.clone()), cwd: &r.cwd, closed: r.closed, dismissed: dismissed.contains(&r.id), venv: &r.venv, color: core.store.session_color(&r.id).unwrap_or_else(|_| "#648ACA".to_string()), remote_host: core.store.remote_host(&r.id).ok().flatten() }).collect();
+    let records: Vec<_> = core
+        .records
+        .iter()
+        .map(|r| SessionInfo {
+            id: &r.id,
+            display_name: core
+                .store
+                .session_title(&r.id)
+                .unwrap_or_else(|_| r.id.clone()),
+            cwd: &r.cwd,
+            closed: r.closed,
+            dismissed: dismissed.contains(&r.id),
+            venv: &r.venv,
+            color: core
+                .store
+                .session_color(&r.id)
+                .unwrap_or_else(|_| "#648ACA".to_string()),
+            remote_host: core.store.remote_host(&r.id).ok().flatten(),
+            has_activity: !r.closed && core.live.get(&r.id).is_some_and(LiveTerminal::has_activity),
+        })
+        .collect();
     json(&records)
 }
 /// Returns the atomic workspace layout saved in the existing Nia database.
@@ -1469,6 +1505,64 @@ mod command_navigation_tests {
         let (_, binary) = binary_snapshot(&mut fixture, 0).unwrap();
         assert_eq!(u16::from_le_bytes(binary[16..18].try_into().unwrap()), 3);
         assert_eq!(u16::from_le_bytes(binary[18..20].try_into().unwrap()), 2);
+    }
+
+    #[test]
+    fn session_activity_metadata_is_live_per_tab_and_clears_after_reopening() {
+        fn activity(core: &mut NiaCore, id: &str) -> bool {
+            let payload = unsafe { CString::from_raw(nia_sessions(core)) };
+            let entries: serde_json::Value = serde_json::from_slice(payload.as_bytes()).unwrap();
+            entries
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == id)
+                .unwrap()["has_activity"]
+                .as_bool()
+                .unwrap()
+        }
+        let mut fixture = Fixture::fresh(4);
+        let mut working = LiveTerminal::for_history_tests(4, 80).unwrap();
+        working.remote = true; // An open SSH child is conservatively active.
+        fixture.core.records.push(SessionRecord {
+            id: "working".into(),
+            cwd: "/tmp".into(),
+            venv: None,
+            closed: false,
+        });
+        fixture.core.install_live("working", working);
+        assert!(activity(&mut fixture.core, "working"));
+        assert!(!activity(&mut fixture.core, "test"));
+
+        fixture
+            .core
+            .records
+            .iter_mut()
+            .find(|r| r.id == "working")
+            .unwrap()
+            .closed = true;
+        assert!(!activity(&mut fixture.core, "working"));
+        fixture
+            .core
+            .records
+            .iter_mut()
+            .find(|r| r.id == "working")
+            .unwrap()
+            .closed = false;
+        let terminal = fixture.core.live.get_mut("working").unwrap();
+        terminal._child.kill().unwrap();
+        terminal._child.wait().unwrap();
+        assert!(!activity(&mut fixture.core, "working"));
+
+        fixture
+            .core
+            .install_live("working", LiveTerminal::for_history_tests(4, 80).unwrap());
+        // A newly spawned child can briefly still be starting its executable.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while activity(&mut fixture.core, "working") && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!activity(&mut fixture.core, "working"));
     }
 
     fn agy_tabbed_output() -> Vec<u8> {

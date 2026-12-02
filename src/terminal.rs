@@ -44,6 +44,7 @@ pub struct LiveTerminal {
     pub master: Box<dyn MasterPty + Send>,
     pub rx: Receiver<Vec<u8>>,
     pub remote: bool,
+    shell_name: String,
     pub history_indexer: HistoryIndexer,
     state_path: PathBuf,
     ai_request_path: Option<PathBuf>,
@@ -59,6 +60,13 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
+    pub fn has_activity(&self) -> bool {
+        crate::session_activity::has_work(
+            self._child.process_id(), self.master.process_group_leader(),
+            &self.shell_name, self.remote, self.pending_mark.is_some(),
+        )
+    }
+
     /// Keep the page being read independent of subsequent TUI redraws. Only
     /// the visible page is copied, not the parser's entire scrollback buffer.
     pub fn freeze_history_view(&mut self) {
@@ -218,7 +226,8 @@ impl LiveTerminal {
         let mut terminal = Self { state_path, ai_request_path, exit_request_path, exit_approval_path, exit_observed_polls: 0,
             marks_file, marks_offset: 0, marks_buffer: Vec::new(), pending_mark: None, session_resume_path,
             history_indexer: HistoryIndexer::default(), parser: vt100::Parser::new(NonZeroU16::new(rows).unwrap(), NonZeroU16::new(cols).unwrap(), scrollback_lines), history_view: None,
-            input, master: pair.master, rx, remote: remote_host.is_some(), _child: child };
+            input, master: pair.master, rx, remote: remote_host.is_some(),
+            shell_name: Path::new(&shell).file_name().unwrap_or_default().to_string_lossy().into_owned(), _child: child };
         terminal.restore_session_command()?;
         Ok(terminal)
     }
@@ -424,6 +433,7 @@ impl LiveTerminal {
             master: pair.master,
             rx,
             remote: false,
+            shell_name: "cat".into(),
             history_indexer: HistoryIndexer::default(),
             state_path: PathBuf::new(),
             ai_request_path: None,
@@ -1088,6 +1098,7 @@ mod history_tests {
             remote: false,
             history_indexer: HistoryIndexer::default(),
             state_path: temp.path().join("state"),
+            shell_name: "cat".into(),
             ai_request_path: None,
             exit_request_path: None,
             exit_approval_path: None,

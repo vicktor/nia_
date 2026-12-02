@@ -51,6 +51,20 @@ This workspace coordination is per process: launching separate app processes cre
 - **Connect session tokens** is optional: it adds a `statusLine` adapter while preserving the previous command. Restart open Claude sessions to load it. This adapter supplies only the last reporting session's token total and never replaces account quotas. **Disconnect session tokens** restores the previous status line unless you changed it afterwards. Transcripts and credentials are not read or copied; only numeric metrics are stored. Project settings overriding `statusLine` can prevent session token reports.
 
 
+## Session activity
+
+The session color dot gently pulses while a local command, agent or background
+job is running, even if it produces no output. Suspended jobs also keep the
+indicator active. It stops at an idle shell with no jobs. The status updates
+twice per second for all tabs, including tabs that are not selected; typing at
+the prompt alone does not activate it. With macOS **Reduce motion**, a stationary
+ring indicates activity instead. Hover the dot for its status; clicking still
+changes the session color.
+
+An open SSH connection is shown as active because nia_ cannot inspect the remote
+process tree. Persistent shell helpers also count as child processes. This is a
+visual indicator, not a CPU meter or an additional close confirmation.
+
 ## Editing shortcuts
 
 The terminal understands the backward tab movements used by Antigravity CLI

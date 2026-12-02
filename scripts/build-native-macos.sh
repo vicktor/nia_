@@ -75,6 +75,7 @@ swiftc -O -parse-as-library \
     native/Sources/NiaGitHubCLI.swift \
     native/Sources/NiaWindowPlacement.swift \
     native/Sources/NiaProjectIcon.swift \
+    native/Sources/NiaSessionActivity.swift \
     native/Sources/NiaTerminalLink.swift \
     native/Sources/NiaFonts.swift \
     native/Sources/NiaSyncEngine.swift native/Sources/NiaSync.swift \
@@ -114,7 +115,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>nia</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>nia_.icns</string>
-  <key>CFBundleShortVersionString</key><string>0.8.16</string>
+  <key>CFBundleShortVersionString</key><string>0.8.17</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>

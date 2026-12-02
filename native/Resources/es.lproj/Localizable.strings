@@ -11,6 +11,9 @@
 "SESIONES" = "SESIONES";
 "Color de sesión" = "Color de sesión";
 "Cambiar color de la sesión" = "Cambiar color de la sesión";
+"Procesos en marcha" = "Procesos en marcha";
+"En reposo" = "En reposo";
+"Hay procesos en marcha en esta sesión. Pulsa para cambiar el color." = "Hay procesos en marcha en esta sesión. Pulsa para cambiar el color.";
 "Abrir sesión" = "Abrir sesión";
 "Cambiar a sesión" = "Cambiar a sesión";
 "Reconectar SSH" = "Reconectar SSH";

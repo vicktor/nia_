@@ -51,6 +51,22 @@ La coordinación de espacios de trabajo es por proceso: abrir procesos separados
 - **Conectar tokens de sesión** es opcional: añade un adaptador a `statusLine` y conserva el comando anterior. Reinicia las sesiones de Claude abiertas para aplicarlo. Solo aporta el total de tokens de la última sesión que entregó datos y nunca sustituye las cuotas de la cuenta. **Desconectar tokens de sesión** restaura la línea anterior, siempre que no la hayas cambiado después. No se leen conversaciones ni se copian credenciales; solo se guardan métricas numéricas. Una configuración de proyecto que sustituya `statusLine` puede impedir la lectura de tokens de sesión.
 
 
+## Actividad de las sesiones
+
+El punto de color de la sesión pulsa suavemente mientras hay un comando, agente
+o trabajo en segundo plano, aunque no produzca salida. Los trabajos suspendidos
+también mantienen el indicador activo. Se detiene al quedar la shell en reposo
+sin trabajos. El estado se actualiza dos veces por segundo en todas las pestañas,
+incluidas las no seleccionadas; escribir en el prompt sin ejecutar no lo activa.
+Con **Reducir movimiento** de macOS, la actividad se indica con un aro fijo.
+Al pasar el puntero por el punto se muestra su estado; pulsarlo sigue cambiando
+el color de la sesión.
+
+Una conexión SSH abierta se muestra activa porque nia_ no puede inspeccionar
+los procesos remotos. Los ayudantes persistentes de la shell también cuentan como
+procesos hijos. Es un indicador visual, no un medidor de CPU ni una confirmación
+adicional de cierre.
+
 ## Atajos de edición
 
 El terminal interpreta las tabulaciones inversas que Antigravity CLI (`agy`)

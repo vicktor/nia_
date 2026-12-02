@@ -207,6 +207,28 @@ private extension NiaSharedCore {
         check(model.screens.isEmpty && model.sessionWrites == 0 && model.error == nil,
               "a detached window must not publish refresh state")
     }
+    @MainActor static func sessionActivity() {
+        let model = NiaModel("a")
+        model.tabIDs = ["a", "background"]
+        NiaSharedCore.register(model)
+        FFI.sessionsJSON = """
+        [{"id":"a","display_name":"a","cwd":"/tmp","closed":false,"color":"blue"},
+         {"id":"background","display_name":"background","cwd":"/tmp","closed":false,"color":"orange","has_activity":true}]
+        """
+        tick(0)
+        check(!model.sessions[0].hasActivity, "older metadata without activity must decode as idle")
+        check(model.sessions[1].hasActivity, "a hidden tab must receive live activity")
+        check(model.screens == ["a"], "activity must not render hidden terminal screens")
+        tick(0.5)
+        check(model.sessionWrites == 1, "steady activity must not republish the list every tick")
+        FFI.sessionsJSON = FFI.sessionsJSON.replacingOccurrences(of: "\"has_activity\":true", with: "\"has_activity\":false")
+        tick(1)
+        check(model.sessionWrites == 2 && !model.sessions[1].hasActivity,
+              "completion must update the hidden tab even when its terminal has no output")
+        var closed = session("closed", closed: true)
+        closed.has_activity = true
+        check(!closed.hasActivity, "closed sessions must never pulse")
+    }
     @MainActor static func requestOwnership() {
         FFI.exitsJSON = #"["a","b","c","unowned"]"#
         FFI.aiJSON = """
@@ -332,6 +354,7 @@ private extension NiaSharedCore {
         switch CommandLine.arguments[1] {
         case "cadence": cadence()
         case "panes": visiblePanes()
+        case "activity": sessionActivity()
         case "ownership": requestOwnership()
         case "errors": maintenanceError()
         case "closed": closedSessions()
@@ -380,6 +403,9 @@ class NativeRefreshTests(unittest.TestCase):
 
     def test_only_distinct_visible_panes_refresh(self):
         self.run_case("panes")
+
+    def test_activity_updates_hidden_tabs_without_extra_rendering(self):
+        self.run_case("activity")
 
     def test_request_ownership_without_replay(self):
         self.run_case("ownership")

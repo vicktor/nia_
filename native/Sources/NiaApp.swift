@@ -27,6 +27,8 @@ struct SessionEntry: Decodable, Identifiable, Hashable {
     let venv: String?
     let color: String
     let remote_host: String?
+    var has_activity: Bool? = nil
+    var hasActivity: Bool { !closed && has_activity == true }
 }
 struct NiaCommandMark: Decodable, Identifiable {
     let id: Int64
@@ -759,19 +761,20 @@ struct MainWindow: View {
                                 }
                                 Spacer(minLength: 0)
                                 ZStack {
-                                    Circle()
-                                        .fill(Color(hexRGB: item.color))
-                                        .frame(width: 8, height: 8)
+                                    NiaSessionActivityDot(color: Color(hexRGB: item.color), active: item.hasActivity)
                                     ColorPicker("Color de sesión", selection: Binding(
                                         get: { Color(hexRGB: model.sessions.first(where: { $0.id == item.id })?.color ?? item.color) },
                                         set: { model.setColor($0, for: item.id) }
                                     ), supportsOpacity: false)
                                     .labelsHidden()
+                                    .accessibilityValue(Text(LocalizedStringKey(item.hasActivity ? "Procesos en marcha" : "En reposo")))
                                     .blendMode(.destinationOver)
                                     .opacity(0.015)
                                 }
                                 .frame(width: 18, height: 18) // 18pt hit target, 8pt visible color dot
-                                .help("Cambiar color de la sesión")
+                                .help(Text(LocalizedStringKey(item.hasActivity
+                                    ? "Hay procesos en marcha en esta sesión. Pulsa para cambiar el color."
+                                    : "Cambiar color de la sesión")))
                             }
                             .tag(item.id)
                             .contentShape(Rectangle())
