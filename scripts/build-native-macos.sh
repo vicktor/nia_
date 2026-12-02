@@ -59,6 +59,9 @@ cargo build --release --lib --bin nia-backup --bin nia-usage-bridge
 mkdir -p "$(dirname "$FINAL_APP")"
 APP="$(mktemp -d "$(dirname "$FINAL_APP")/.nia-build.XXXXXX")/nia_.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp "$ROOT/vendor/vt100/LICENSE" "$APP/Contents/Resources/Licenses/vt100-MIT.txt"
+cp "$ROOT/vendor/vte/LICENSE-MIT" "$APP/Contents/Resources/Licenses/vte-MIT.txt"
 cleanup() { rm -rf "$(dirname "$APP")"; }
 trap cleanup EXIT
 
@@ -111,7 +114,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>nia</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>nia_.icns</string>
-  <key>CFBundleShortVersionString</key><string>0.8.15</string>
+  <key>CFBundleShortVersionString</key><string>0.8.16</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>

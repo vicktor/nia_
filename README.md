@@ -53,6 +53,13 @@ This workspace coordination is per process: launching separate app processes cre
 
 ## Editing shortcuts
 
+The terminal understands the backward tab movements used by Antigravity CLI
+(`agy`) to redraw its output and input line, preserving cursor alignment and
+text attributes even when escape sequences arrive in separate PTY packets. It
+also respects agy's temporary disabling of automatic wrapping at the right edge.
+UTF-8 characters split between packets preserve the following text and line
+breaks, both in live output and in scrollback.
+
 While a terminal pane has keyboard focus:
 
 | Shortcut | Action |

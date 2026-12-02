@@ -1,6 +1,6 @@
 [package]
 name = "nia"
-version = "0.8.15"
+version = "0.8.16"
 edition = "2021"
 autobins = false
 
@@ -21,6 +21,12 @@ tempfile = "3"
 serde_json = "1"
 walkdir = "2"
 shell-words = "1.1"
+
+[patch.crates-io]
+# vt100 0.18.1 plus CBT/DECAWM support used by agy's differential renderer.
+vt100 = { path = "vendor/vt100" }
+# Preserve bytes following a UTF-8 character split between PTY packets.
+vte = { path = "vendor/vte" }
 
 [[bin]]
 name = "nia-backup"

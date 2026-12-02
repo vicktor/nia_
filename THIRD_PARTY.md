@@ -5,6 +5,8 @@ nia_ is built using third-party software with independent licenses. The project'
 | Component | Role | Licensing note |
 | --- | --- | --- |
 | Rust crates (`portable-pty`, `vt100`, `rusqlite`, `zip`, etc.) | Terminal, storage and recovery | Check each crate's license and Cargo.lock before distribution. |
+| Vendored `vt100` 0.18.1 | Terminal parser with CBT/DECAWM fixes | MIT; see [license](vendor/vt100/LICENSE) and [patch details](vendor/vt100/NIA-PATCH.md). Its license is included in the app bundle. / MIT; licencia incluida en la aplicación. |
+| Vendored `vte` 0.15.0 | Streaming UTF-8 byte-consumption fix | MIT or Apache-2.0; distributed under MIT, see [license](vendor/vte/LICENSE-MIT) and [patch details](vendor/vte/NIA-PATCH.md). MIT license included in the app bundle. / Licencia MIT incluida en la aplicación. |
 | Apple SwiftUI, AppKit, Metal, CoreText | macOS UI and rendering | Provided by Apple subject to Apple's SDK/platform terms. |
 | `llama.cpp` | Optional local model runner | Independently licensed; include upstream copyright notices when redistributing its binaries. |
 | `sahellx/kitty-bash-llm` | Optional downloaded GGUF model | The model is downloaded separately; verify model card, weights, and license prior to redistributing. |

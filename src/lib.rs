@@ -1446,6 +1446,81 @@ mod command_navigation_tests {
     }
 
     #[test]
+    fn agy_streamed_backward_tabs_keep_text_and_cursor_aligned() {
+        // Reduced from agy 1.5.22's incremental response redraw: column 64,
+        // two backward tab stops, then text and relative cursor movement.
+        let mut fixture = Fixture::fresh(4);
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        fixture.core.live.get_mut("test").unwrap().rx = receiver;
+        let prefix = "  1. Texto de prueba abcdefghijklmnopqrstuvwxyz ";
+        for chunk in [
+            format!("\x1b[32m{prefix}\x1b[64G\x1b[2").into_bytes(),
+            b"Z\xc3".to_vec(),
+            b"\xa1\xc3\xa9\xc3\xad\xc3\xb3\n\n\n\x1b[50D".to_vec(),
+        ] {
+            sender.send(chunk).unwrap();
+            fixture.core.refresh();
+        }
+        assert_eq!(fixture.rows()[0], format!("{prefix}áéíó"));
+        let screen = fixture.screen();
+        assert_eq!(screen["cursor_row"], 3);
+        assert_eq!(screen["cursor_col"], 2);
+        assert_eq!(screen["cells"][0][48]["fg"], 2);
+        let (_, binary) = binary_snapshot(&mut fixture, 0).unwrap();
+        assert_eq!(u16::from_le_bytes(binary[16..18].try_into().unwrap()), 3);
+        assert_eq!(u16::from_le_bytes(binary[18..20].try_into().unwrap()), 2);
+    }
+
+    fn agy_tabbed_output() -> Vec<u8> {
+        "\x1b[32m  1. Texto de prueba abcdefghijklmnopqrstuvwxyz \x1b[64G\x1b[2Záéíó\x1b[0m\r\n\r\nnext\r\nlast\r\nend".as_bytes().to_vec()
+    }
+
+    #[test]
+    fn agy_backward_tabs_keep_scrollback_aligned() {
+        let mut fixture = Fixture::fresh(4);
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        fixture.core.live.get_mut("test").unwrap().rx = receiver;
+        sender.send(agy_tabbed_output()).unwrap();
+        fixture.core.refresh();
+        unsafe {
+            nia_scroll(&mut fixture.core, fixture.session.as_ptr(), 100);
+        }
+        assert_eq!(
+            fixture.rows()[0],
+            "  1. Texto de prueba abcdefghijklmnopqrstuvwxyz áéíó"
+        );
+        assert_eq!(fixture.rows()[1], "");
+        assert_eq!(fixture.screen()["cells"][0][48]["fg"], 2);
+    }
+
+    #[test]
+    fn agy_backward_tabs_replay_correctly_after_reopening() {
+        let mut fixture = Fixture::fresh(4);
+        Store::append_and_sync(
+            &mut fixture.core.store.log_file("test").unwrap(),
+            &agy_tabbed_output(),
+        )
+        .unwrap();
+        fixture
+            .core
+            .live
+            .get_mut("test")
+            .unwrap()
+            .restore_scrollback(&fixture.core.store, "test")
+            .unwrap();
+        assert!(fixture.rows().iter().all(String::is_empty));
+        unsafe {
+            nia_scroll(&mut fixture.core, fixture.session.as_ptr(), 100);
+        }
+        assert_eq!(
+            fixture.rows()[0],
+            "  1. Texto de prueba abcdefghijklmnopqrstuvwxyz áéíó"
+        );
+        assert_eq!(fixture.rows()[1], "");
+        assert_eq!(fixture.screen()["cells"][0][48]["fg"], 2);
+    }
+
+    #[test]
     fn restored_scrollback_has_ansi_attributes_and_a_clean_live_screen() {
         let mut fixture = Fixture::fresh(4);
         let raw = b"\x1b[38;2;12;34;56;1;3;4mold colored prompt\x1b[0m\r\n\r\nnext\r\n";
@@ -1671,6 +1746,38 @@ mod command_navigation_tests {
             nia_snapshot_free(data, len);
             let revision = u64::from_le_bytes(bytes[4..12].try_into().unwrap());
             Some((revision, bytes))
+        }
+    }
+
+    #[test]
+    fn agy_backtabs_redraw_in_place_across_pty_packet_boundaries() {
+        // Reduced from agy's differential renderer: it uses CBT instead of
+        // repeated CUB/CR to return to earlier columns before replacing text.
+        // Ignoring CBT leaves old text behind and moves the prompt/cursor.
+        let output = b"old heading with stale words\r\nold prompt with stale words\
+            \x1b[?25l\x1b[1;65H\x1b[8Z\x1b[1;36mTitle\x1b[0m\x1b[K\
+            \x1b[3;76H\x1b[?7lABCDEFGH\x1b[?7h\
+            \x1b[2;25H\x1b[3Z> type here\x1b[K\x1b[?25h";
+        for packet_size in [1, 2, 7, output.len()] {
+            let mut fixture = Fixture::fresh(10);
+            let (sender, receiver) = std::sync::mpsc::sync_channel(64);
+            fixture.core.live.get_mut("test").unwrap().rx = receiver;
+            let initial = binary_snapshot(&mut fixture, 0).unwrap().0;
+            for packet in output.chunks(packet_size) {
+                sender.send(packet.to_vec()).unwrap();
+                assert_eq!(fixture.core.take_output("test", 8192, 1), packet);
+            }
+            let screen = fixture.core.live["test"].parser.screen();
+            let rows: Vec<_> = screen.rows(0, 80).collect();
+            assert_eq!(rows[0], "Title", "PTY packet size {packet_size}");
+            assert_eq!(rows[1], "> type here", "PTY packet size {packet_size}");
+            assert_eq!(rows[2], format!("{}ABCDH", " ".repeat(75)));
+            assert_eq!(rows[3], "");
+            assert!(screen.cell(0, 0).unwrap().bold());
+            assert_eq!(screen.cell(0, 0).unwrap().fgcolor(), vt100::Color::Idx(6));
+            assert_eq!(screen.cursor_position(), (1, 11));
+            assert!(!screen.hide_cursor());
+            assert!(binary_snapshot(&mut fixture, initial).is_some());
         }
     }
 

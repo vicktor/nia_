@@ -53,6 +53,14 @@ La coordinación de espacios de trabajo es por proceso: abrir procesos separados
 
 ## Atajos de edición
 
+El terminal interpreta las tabulaciones inversas que Antigravity CLI (`agy`)
+utiliza para redibujar la salida y la línea de entrada, conservando la posición
+del cursor y los atributos del texto aunque las secuencias lleguen repartidas
+entre varios paquetes de la PTY. También respeta cuando agy desactiva
+temporalmente el salto automático de línea al llegar al margen derecho.
+Los caracteres UTF-8 divididos entre paquetes conservan el texto y los saltos
+de línea posteriores, tanto en directo como al consultar el historial.
+
 Cuando un panel de terminal tiene el foco del teclado:
 
 | Atajo | Acción |
