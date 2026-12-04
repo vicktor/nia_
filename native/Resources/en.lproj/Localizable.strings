@@ -222,7 +222,7 @@
 "Cancelar descarga" = "Cancel download";
 "Buscar de nuevo" = "Check again";
 "¿Instalar y reiniciar nia_?" = "Install and restart nia_?";
-"Se cerrarán todas las ventanas de esta instancia y terminarán sus procesos locales. Se guardarán los historiales y las distribuciones antes de reiniciar. Termina primero los trabajos que tengas en marcha." = "All windows of this instance will close and its local processes will end. Histories and layouts will be saved before restarting. Finish any running work first.";
+"Se cerrarán las ventanas de esta instancia y se guardarán los historiales y las distribuciones. Las sesiones del servicio local seguirán en marcha y se reconectarán al abrir nia_." = "Windows of this instance will close and histories and layouts will be saved. Local service sessions will keep running and reconnect when nia_ opens.";
 "Buscar actualizaciones automáticamente" = "Automatically check for updates";
 "Canal de actualizaciones" = "Update channel";
 "Estables y preliminares" = "Stable and prerelease versions";
@@ -383,3 +383,9 @@
 "Desconectar tokens de sesión" = "Disconnect session tokens";
 "Opcional: conecta la línea de estado para mostrar los tokens de la última sesión. Conserva el comando anterior y requiere reiniciar las sesiones de Claude abiertas. La cuota semanal se consulta sin este adaptador." = "Optional: connect the status line to show tokens from the last session. This preserves the previous command and requires restarting open Claude sessions. Weekly quota is queried without this adapter.";
 "Claude y Codex consultan sus cuotas cada cinco minutos mediante sus CLI, sin enviar mensajes al modelo. Los límites dependen del plan; no se leen conversaciones ni se guardan credenciales." = "Claude and Codex query their quotas every five minutes through their CLIs, without sending model messages. Limits depend on the plan; conversations are not read and credentials are not stored.";
+
+// Program Status Protocol
+"Trabajando" = "Working";
+"Esperando respuesta" = "Waiting for input";
+"Tarea terminada" = "Task completed";
+"Error en la tarea" = "Task error";

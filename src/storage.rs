@@ -33,10 +33,18 @@ pub struct Store {
 
 impl Store {
     pub fn open() -> Result<Self> {
-        let base = dirs::data_local_dir()
-            .context("no local data directory")?
-            .join("ember-terminal");
+        let base = Self::base_dir()?;
         Self::open_at(base)
+    }
+
+    pub(crate) fn base_dir() -> Result<PathBuf> {
+        if let Some(path) = std::env::var_os("NIA_DATA_DIR") {
+            anyhow::ensure!(std::path::Path::new(&path).is_absolute(), "NIA_DATA_DIR must be absolute");
+            return Ok(path.into());
+        }
+        Ok(dirs::data_local_dir()
+            .context("no local data directory")?
+            .join("ember-terminal"))
     }
 
     fn open_at(base: PathBuf) -> Result<Self> {

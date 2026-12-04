@@ -9,6 +9,10 @@ mod persistence;
 mod pty_input;
 mod update_archive;
 mod sync_store;
+mod core_client;
+mod program_protocol;
+mod session_service;
+pub use session_service::run as run_session_service;
 
 use std::{collections::HashMap, ffi::{CStr, CString, c_char}, os::raw::c_int, ptr};
 use serde::Serialize;
@@ -45,7 +49,6 @@ pub unsafe extern "C" fn nia_sync_request(request: *const c_char) -> *mut c_char
 }
 
 /// Refresh only newly imported records. Never replace live in-memory state.
-#[no_mangle]
 pub unsafe extern "C" fn nia_reload_sessions(p: *mut NiaCore) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -96,6 +99,7 @@ struct SessionInfo<'a> {
     color: String,
     remote_host: Option<String>,
     has_activity: bool,
+    program_status: Option<program_protocol::ProgramStatus>,
 }
 #[derive(Serialize, Clone)]
 struct CellData { t: String, fg: i32, bg: i32, flags: u8, wide: bool, continuation: bool }
@@ -260,7 +264,7 @@ impl NiaCore {
             }
         }
         if !chunk.is_empty() {
-            term.parser.process(&chunk);
+            term.process_output(&chunk);
             self.invalidate_screen(id);
         }
         chunk
@@ -357,6 +361,7 @@ impl NiaCore {
         let mut state_update = None;
         let mut exited = false;
         if let Some(term) = self.live.get_mut(id) {
+            term.maintain_program().map_err(|e| format!("Program recovery: {e}"))?;
             if !term.remote {
                 if let Ok(Some((cwd, venv))) = term.snapshot_state() {
                     if let Some(rec) = self.records.iter().find(|r| r.id == id) {
@@ -471,7 +476,6 @@ impl NiaCore {
     }
 }
 
-#[no_mangle]
 pub extern "C" fn nia_core_new() -> *mut NiaCore {
     match Store::open().and_then(|store| {
         let records = store.list()?;
@@ -499,7 +503,6 @@ pub extern "C" fn nia_core_new() -> *mut NiaCore {
         }
     }
 }
-#[no_mangle]
 pub unsafe extern "C" fn nia_core_free(p: *mut NiaCore) {
     if !p.is_null() {
         let _ = (*p).flush_pending(None);
@@ -510,13 +513,11 @@ pub unsafe extern "C" fn nia_core_free(p: *mut NiaCore) {
 pub unsafe extern "C" fn nia_string_free(p: *mut c_char) {
     if !p.is_null() { drop(CString::from_raw(p)); }
 }
-#[no_mangle]
 pub unsafe extern "C" fn nia_last_error(p: *mut NiaCore) -> *mut c_char {
     if p.is_null() { return to_c("Nia core unavailable"); }
     to_c(&(*p).last_error)
 }
 /// Drain pending local Zsh queries once, without forwarding them to the PTY.
-#[no_mangle]
 pub unsafe extern "C" fn nia_take_ai_queries(p: *mut NiaCore) -> *mut c_char {
     if p.is_null() { return to_c("[]") }
     let core = &mut *p;
@@ -524,7 +525,6 @@ pub unsafe extern "C" fn nia_take_ai_queries(p: *mut NiaCore) -> *mut c_char {
 }
 
 /// Drain exit requests from local Zsh; the command has not been run.
-#[no_mangle]
 pub unsafe extern "C" fn nia_take_exit_requests(p: *mut NiaCore) -> *mut c_char {
     if p.is_null() { return to_c("[]"); }
     let core = &mut *p;
@@ -532,7 +532,6 @@ pub unsafe extern "C" fn nia_take_exit_requests(p: *mut NiaCore) -> *mut c_char 
 }
 
 /// Authorize and run exactly one intercepted exit line.
-#[no_mangle]
 pub unsafe extern "C" fn nia_confirm_exit(p: *mut NiaCore, name: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -548,7 +547,6 @@ pub unsafe extern "C" fn nia_confirm_exit(p: *mut NiaCore, name: *const c_char) 
 
 /// Read a bounded timeline only when the user opens the history panel.
 /// Repair derived text/anchors first; original output and shell state are untouched.
-#[no_mangle]
 pub unsafe extern "C" fn nia_command_marks(p: *mut NiaCore, session: *const c_char) -> *mut c_char {
     if p.is_null() {
         return to_c("[]");
@@ -575,7 +573,6 @@ pub unsafe extern "C" fn nia_command_marks(p: *mut NiaCore, session: *const c_ch
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_sessions(p: *mut NiaCore) -> *mut c_char {
     if p.is_null() {
         return to_c("[]");
@@ -607,12 +604,12 @@ pub unsafe extern "C" fn nia_sessions(p: *mut NiaCore) -> *mut c_char {
                 .unwrap_or_else(|_| "#648ACA".to_string()),
             remote_host: core.store.remote_host(&r.id).ok().flatten(),
             has_activity: !r.closed && core.live.get(&r.id).is_some_and(LiveTerminal::has_activity),
+            program_status: core.live.get(&r.id).and_then(|term| term.program.status()),
         })
         .collect();
     json(&records)
 }
 /// Returns the atomic workspace layout saved in the existing Nia database.
-#[no_mangle]
 pub unsafe extern "C" fn nia_workspace_layout(p: *mut NiaCore) -> *mut c_char {
     if p.is_null() { return to_c(""); }
     let core = &*p;
@@ -624,7 +621,6 @@ pub unsafe extern "C" fn nia_workspace_layout(p: *mut NiaCore) -> *mut c_char {
 }
 
 /// Persists both pane IDs, split orientation and focused pane together.
-#[no_mangle]
 pub unsafe extern "C" fn nia_save_workspace_layout(p: *mut NiaCore, layout: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -656,7 +652,6 @@ pub unsafe extern "C" fn nia_save_workspace_layout(p: *mut NiaCore, layout: *con
 }
 
 /// Get the independently persisted layout for one native window.
-#[no_mangle]
 pub unsafe extern "C" fn nia_window_workspace(p: *mut NiaCore, window_id: *const c_char) -> *mut c_char {
     if p.is_null() { return to_c(""); }
     let core = &*p;
@@ -669,7 +664,6 @@ pub unsafe extern "C" fn nia_window_workspace(p: *mut NiaCore, window_id: *const
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_save_window_workspace(
     p: *mut NiaCore, window_id: *const c_char, layout: *const c_char
 ) -> c_int {
@@ -700,7 +694,6 @@ pub unsafe extern "C" fn nia_save_window_workspace(
 
 /// Change only the human-facing label. Never rekey a live PTY, history,
 /// tmux session, tab layout or any other persistent reference.
-#[no_mangle]
 pub unsafe extern "C" fn nia_rename_session(
     p: *mut NiaCore, session_id: *const c_char, new_title: *const c_char
 ) -> c_int {
@@ -719,7 +712,6 @@ pub unsafe extern "C" fn nia_rename_session(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_move_session(p: *mut NiaCore, source: *const c_char, target: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -732,7 +724,6 @@ pub unsafe extern "C" fn nia_move_session(p: *mut NiaCore, source: *const c_char
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_move_session_relative(
     p: *mut NiaCore, source: *const c_char, target: *const c_char, after: c_int
 ) -> c_int {
@@ -749,7 +740,6 @@ pub unsafe extern "C" fn nia_move_session_relative(
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_create_session(p: *mut NiaCore, name: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -766,7 +756,6 @@ pub unsafe extern "C" fn nia_create_session(p: *mut NiaCore, name: *const c_char
 }
 /// Register an authenticated SSH + tmux session.
 /// Host must be a trusted OpenSSH config alias or user@hostname; SSH verifies known_hosts.
-#[no_mangle]
 pub unsafe extern "C" fn nia_create_remote_session(
     p: *mut NiaCore, name: *const c_char, ssh_host: *const c_char
 ) -> c_int {
@@ -793,7 +782,6 @@ pub unsafe extern "C" fn nia_create_remote_session(
     match core.open(id) { Ok(()) => 0, Err(e) => core.set_error(e) }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_open_session(p: *mut NiaCore, name: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -802,7 +790,6 @@ pub unsafe extern "C" fn nia_open_session(p: *mut NiaCore, name: *const c_char) 
 }
 /// Explicitly reconnect a remote SSH client to its existing server-side tmux.
 /// The tmux server and processes on the remote host are not terminated.
-#[no_mangle]
 pub unsafe extern "C" fn nia_reconnect_remote_session(
     p: *mut NiaCore,
     name: *const c_char,
@@ -833,7 +820,6 @@ pub unsafe extern "C" fn nia_reconnect_remote_session(
 }
 
 /// Persist tab removal without terminating its PTY or deleting history.
-#[no_mangle]
 pub unsafe extern "C" fn nia_dismiss_session(p: *mut NiaCore, name: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -847,7 +833,6 @@ pub unsafe extern "C" fn nia_dismiss_session(p: *mut NiaCore, name: *const c_cha
     }
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_archive_session(p: *mut NiaCore, name: *const c_char) -> c_int {
     if p.is_null() {
         return -1;
@@ -863,6 +848,9 @@ pub unsafe extern "C" fn nia_archive_session(p: *mut NiaCore, name: *const c_cha
     if let Err(e) = core.store.close(id) {
         return core.set_error(e);
     }
+    if let Some(term) = core.live.get_mut(id) {
+        if let Err(e) = term.forget_program_resume() { return core.set_error(e); }
+    }
     if let Some(rec) = core.records.iter_mut().find(|r| r.id == id) {
         rec.closed = true;
     }
@@ -871,7 +859,6 @@ pub unsafe extern "C" fn nia_archive_session(p: *mut NiaCore, name: *const c_cha
     core.invalidate_screen(id);
     0
 }
-#[no_mangle]
 pub unsafe extern "C" fn nia_send(p: *mut NiaCore, name: *const c_char, data: *const u8, len: usize) -> c_int {
     if p.is_null() || (data.is_null() && len > 0) { return -1; }
     let core = &mut *p;
@@ -895,7 +882,6 @@ pub unsafe extern "C" fn nia_send(p: *mut NiaCore, name: *const c_char, data: *c
 }
 /// Update the PTY window size immediately, without replaying the ANSI log.
 /// The shell must see the new column count before it emits its next line.
-#[no_mangle]
 pub unsafe extern "C" fn nia_resize_fast(
     p: *mut NiaCore,
     name: *const c_char,
@@ -934,22 +920,18 @@ pub unsafe extern "C" fn nia_resize_fast(
 /// Replaying a live session's historical PTY transcript at a different width
 /// is NOT reflow: shell redraws, prompts and terminal control sequences are
 /// reapplied and can visibly duplicate content. Never replay over a live PTY.
-#[no_mangle]
 pub unsafe extern "C" fn nia_reflow(_p: *mut NiaCore, _name: *const c_char) -> c_int {
     0
 }
 
 /// Resize the live PTY and grid only; history stays intact on disk.
-#[no_mangle]
 pub unsafe extern "C" fn nia_resize(p: *mut NiaCore, name: *const c_char, rows: u16, cols: u16) -> c_int {
     nia_resize_fast(p, name, rows, cols)
 }
-#[no_mangle]
 pub unsafe extern "C" fn nia_poll(p: *mut NiaCore) {
     if !p.is_null() { (*p).refresh(); }
 }
 /// Once-per-process metadata maintenance, independent of the frame cadence.
-#[no_mangle]
 pub unsafe extern "C" fn nia_maintain(p: *mut NiaCore) -> c_int {
     if p.is_null() {
         return -1;
@@ -960,7 +942,6 @@ pub unsafe extern "C" fn nia_maintain(p: *mut NiaCore) -> c_int {
     }
 }
 /// Explicit normal-Quit/close barrier. Never called by the presentation timer.
-#[no_mangle]
 pub unsafe extern "C" fn nia_flush_pending(p: *mut NiaCore) -> c_int {
     if p.is_null() {
         return -1;
@@ -970,7 +951,6 @@ pub unsafe extern "C" fn nia_flush_pending(p: *mut NiaCore) -> c_int {
         Err(error) => (*p).set_error(error),
     }
 }
-#[no_mangle]
 pub unsafe extern "C" fn nia_screen(p: *mut NiaCore, name: *const c_char) -> *mut c_char {
     if p.is_null() { return to_c("{}"); }
     let core = &*p;
@@ -1062,7 +1042,6 @@ pub unsafe extern "C" fn nia_screen(p: *mut NiaCore, name: *const c_char) -> *mu
 
 /// Compact NIA1 snapshot. The caller owns this byte slice and must release it
 /// with nia_snapshot_free. Unchanged frames allocate nothing and return NULL.
-#[no_mangle]
 pub unsafe extern "C" fn nia_screen_snapshot(
     p: *mut NiaCore,
     name: *const c_char,
@@ -1195,7 +1174,6 @@ fn append_binary_cell(bytes: &mut Vec<u8>, fg: i32, bg: i32, flags: u8, width: u
 }
 
 /// Persist an opaque RGB color for a named session without changing session identity.
-#[no_mangle]
 pub unsafe extern "C" fn nia_set_session_color(p: *mut NiaCore, name: *const c_char, color: *const c_char) -> c_int {
     if p.is_null() { return -1; }
     let core = &mut *p;
@@ -1209,7 +1187,6 @@ pub unsafe extern "C" fn nia_set_session_color(p: *mut NiaCore, name: *const c_c
 
 /// Configure the in-memory scrollback cap for terminals opened after this call.
 /// Existing PTYs retain their current capacity until reopened.
-#[no_mangle]
 pub unsafe extern "C" fn nia_set_scrollback_limit(p: *mut NiaCore, lines: u32) -> c_int {
     if p.is_null() {
         return -1;
@@ -1227,7 +1204,6 @@ pub unsafe extern "C" fn nia_set_scrollback_limit(p: *mut NiaCore, lines: u32) -
 
 /// Jump to the actual output of a completed command using its OSC 133
 /// anchor. Never executes the command or mutates the running shell.
-#[no_mangle]
 pub unsafe extern "C" fn nia_jump_to_command(
     p: *mut NiaCore,
     session: *const c_char,
@@ -1262,7 +1238,6 @@ pub unsafe extern "C" fn nia_jump_to_command(
 }
 
 /// Positive delta scrolls into older output; negative delta returns toward live output.
-#[no_mangle]
 pub unsafe extern "C" fn nia_scroll_at(
     p: *mut NiaCore,
     name: *const c_char,
@@ -1283,7 +1258,6 @@ pub unsafe extern "C" fn nia_scroll_at(
     nia_scroll(p, name, delta)
 }
 
-#[no_mangle]
 pub unsafe extern "C" fn nia_scroll(p: *mut NiaCore, name: *const c_char, delta: i32) -> c_int {
     if p.is_null() {
         return -1;

@@ -241,7 +241,7 @@ struct NiaUpdateView: View {
             Button("Cancelar", role: .cancel) { }
             Button("Instalar y reiniciar") { updater.install() }
         } message: {
-            Text("Se cerrarán todas las ventanas de esta instancia y terminarán sus procesos locales. Se guardarán los historiales y las distribuciones antes de reiniciar. Termina primero los trabajos que tengas en marcha.")
+            Text("Se cerrarán las ventanas de esta instancia y se guardarán los historiales y las distribuciones. Las sesiones del servicio local seguirán en marcha y se reconectarán al abrir nia_.")
         }
     }
 }

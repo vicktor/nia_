@@ -80,6 +80,43 @@ fn process_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     (read == size).then(|| unsafe { info.assume_init() })
 }
 
+/// Bind a resume report to a live, same-user process in this PTY's tree.
+/// Birth time prevents a recycled PID from inheriting a previous report.
+pub(crate) fn resume_owner(pid: u32, root: Option<u32>, _program: &str) -> Option<(u64, u64)> {
+    #[cfg(target_os = "macos")]
+    {
+        let root = root?;
+        let owner = process_info(i32::try_from(pid).ok()?)?;
+        let shell = process_info(i32::try_from(root).ok()?)?;
+        let uid = unsafe { libc::geteuid() };
+        if uid == 0
+            || owner.pbi_uid != uid
+            || owner.pbi_status == libc::SZOMB
+            || owner.e_tdev != shell.e_tdev
+            || owner.e_tdev == u32::MAX
+        {
+            return None;
+        }
+        let mut current = pid;
+        for _ in 0..64 {
+            if current == root {
+                return Some((owner.pbi_start_tvsec, owner.pbi_start_tvusec));
+            }
+            let info = process_info(i32::try_from(current).ok()?)?;
+            if info.pbi_uid != uid || info.pbi_ppid == current || info.pbi_ppid <= 1 {
+                return None;
+            }
+            current = info.pbi_ppid;
+        }
+        None
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (pid, root);
+        None
+    }
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;

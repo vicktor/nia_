@@ -38,6 +38,7 @@ pub(crate) fn wheel_input(screen: &vt100::Screen, delta: i32, row: u16, col: u16
 }
 
 pub struct LiveTerminal {
+    pub(crate) program: crate::program_protocol::ProgramProtocol,
     pub parser: vt100::Parser,
     history_view: Option<vt100::Parser>,
     pub input: PtyInput,
@@ -60,6 +61,50 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
+    pub fn process_output(&mut self, bytes: &[u8]) {
+        self.program.process(bytes);
+        if self.program.take_query() {
+            // A fixed capability reply, never data supplied by the program.
+            let _ = self.input.send(crate::program_protocol::STATUS_REPLY);
+        }
+        self.parser.process(bytes);
+    }
+
+    pub fn maintain_program(&mut self) -> Result<()> {
+        self.program.maintain(self._child.process_id());
+        if !self.program.resume_dirty || self.state_path.as_os_str().is_empty() { return Ok(()); }
+        let path = self.state_path.with_file_name("protocol-resume.json");
+        if let Some(record) = &self.program.resume {
+            use std::io::Write;
+            let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+            temp.write_all(&serde_json::to_vec(record)?)?;
+            temp.as_file().sync_all()?;
+            temp.persist(path)?;
+        } else {
+            match fs::remove_file(path) {
+                Ok(()) => {},
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(e.into()),
+            }
+        }
+        self.program.resume_dirty = false;
+        Ok(())
+    }
+
+    pub fn forget_program_resume(&mut self) -> Result<()> {
+        if self.state_path.as_os_str().is_empty() { return Ok(()); }
+        for path in [self.state_path.with_file_name("protocol-resume.json"), self.state_path.with_file_name("agent-resume")] {
+            match fs::remove_file(path) {
+                Ok(()) => {},
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(e.into()),
+            }
+        }
+        self.program.resume = None;
+        self.program.resume_dirty = false;
+        Ok(())
+    }
+
     pub fn has_activity(&self) -> bool {
         crate::session_activity::has_work(
             self._child.process_id(), self.master.process_group_leader(),
@@ -183,6 +228,9 @@ impl LiveTerminal {
                 command.env("PATH", format!("{venv}/bin:{current_path}"));
             }
         }
+        let program = crate::program_protocol::ProgramProtocol::new(remote_host.is_none())?;
+        command.env_remove("OSC7577_TOKEN");
+        if let Some(token) = program.token() { command.env("OSC7577_TOKEN", token); }
         let child = pair.slave.spawn_command(command)?;
         let reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;
@@ -223,7 +271,7 @@ impl LiveTerminal {
             // Keep the existing filename so previously saved agent IDs survive.
             Some(session_base(&record.id)?.join("agent-resume"))
         } else { None };
-        let mut terminal = Self { state_path, ai_request_path, exit_request_path, exit_approval_path, exit_observed_polls: 0,
+        let mut terminal = Self { program, state_path, ai_request_path, exit_request_path, exit_approval_path, exit_observed_polls: 0,
             marks_file, marks_offset: 0, marks_buffer: Vec::new(), pending_mark: None, session_resume_path,
             history_indexer: HistoryIndexer::default(), parser: vt100::Parser::new(NonZeroU16::new(rows).unwrap(), NonZeroU16::new(cols).unwrap(), scrollback_lines), history_view: None,
             input, master: pair.master, rx, remote: remote_host.is_some(),
@@ -233,6 +281,27 @@ impl LiveTerminal {
     }
 
     fn restore_session_command(&mut self) -> Result<()> {
+        if !self.remote && !self.state_path.as_os_str().is_empty() {
+            use std::os::unix::fs::MetadataExt;
+            let path = self.state_path.with_file_name("protocol-resume.json");
+            let saved = fs::symlink_metadata(&path).ok().filter(|m|
+                m.is_file() && m.uid() == unsafe { libc::geteuid() } && m.mode() & 0o077 == 0 && m.len() <= 8192
+            ).and_then(|_| fs::read(&path).ok()).and_then(|bytes|
+                serde_json::from_slice::<crate::program_protocol::ResumeRecord>(&bytes).ok()
+            ).filter(|r| r.uid == unsafe { libc::geteuid() } && r.uid != 0
+                && crate::program_protocol::allowed_argv(&r.argv)
+                && r.cwd.as_ref().is_none_or(|cwd| Path::new(cwd).is_absolute() && Path::new(cwd).is_dir()
+                    && !cwd.chars().any(|c| c.is_control())));
+            if let Some(record) = saved {
+                // Consume before executing. A failed launch cannot create an
+                // automatic restart loop. shell-words quotes every argument.
+                fs::remove_file(path)?;
+                let cd = record.cwd.as_deref().map(|cwd|
+                    format!("cd -- {} && ", shell_words::quote(cwd))).unwrap_or_default();
+                self.send(format!("{cd}command {}\r", shell_words::join(&record.argv)).as_bytes())?;
+                return Ok(());
+            }
+        }
         // Revalidate on every launch. Only local Zsh has this per-session file;
         // dedicated SSH/tmux tabs already reconnect through their own path.
         let saved = self
@@ -307,6 +376,7 @@ impl LiveTerminal {
                     }
                 }
             } else if let Some((start, cwd, command)) = self.pending_mark.take() {
+                self.program.prompt();
                 // An exited agent or SSH connection must not reconnect later.
                 if let Some(path) = &self.session_resume_path {
                     let _ = fs::remove_file(path);
@@ -385,7 +455,11 @@ impl LiveTerminal {
         Ok(Some((cwd.to_owned(), venv)))
     }
 
-    pub fn send(&mut self, bytes: &[u8]) -> Result<()> { self.input.send(bytes) }
+    pub fn send(&mut self, bytes: &[u8]) -> Result<()> {
+        self.input.send(bytes)?;
+        self.program.acknowledge();
+        Ok(())
+    }
     pub fn input_error(&self) -> Option<String> { self.input.error() }
     pub fn resize(&mut self, rows: u16, cols: u16) -> Result<()> {
         let rows = rows.max(1);
@@ -423,6 +497,7 @@ impl LiveTerminal {
         let input = PtyInput::for_pty(pair.master.as_ref(), pair.master.take_writer()?)?;
         let (_tx, rx) = mpsc::channel();
         Ok(Self {
+            program: Default::default(),
             history_view: None,
             parser: vt100::Parser::new(
                 NonZeroU16::new(rows).unwrap(),
@@ -464,8 +539,7 @@ impl Drop for LiveTerminal {
 
 // Stable and filesystem-safe per-session directory. Session IDs can contain unicode.
 fn session_base(id: &str) -> Result<PathBuf> {
-    let base = dirs::data_local_dir().context("no local data directory")?
-        .join("ember-terminal").join("shells");
+    let base = Store::base_dir()?.join("shells");
     let mut hex = String::with_capacity(id.len() * 2);
     for b in id.bytes() { hex.push_str(&format!("{b:02x}")); }
     let path = base.join(hex);
@@ -1086,6 +1160,7 @@ mod history_tests {
         let writer = pair.master.take_writer().unwrap();
         let (_tx, rx) = mpsc::channel();
         let mut terminal = LiveTerminal {
+            program: Default::default(),
             history_view: None,
             parser: vt100::Parser::new(
                 NonZeroU16::new(30).unwrap(),

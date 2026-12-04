@@ -2,6 +2,22 @@
 
 Revisión: **24 de noviembre de 2026**, nia_ **v0.8.0 beta**. Este inventario describe el código incluido en `main`, su validación y las funciones pendientes. La aplicación se compila y ejecuta en macOS; no todas las funciones tienen validación física entre dos ordenadores.
 
+## Desarrollo — 4 de diciembre de 2026 / Development — December 4, 2026
+
+Incluido en la release de prueba **v0.8.18**: servicio local
+persistente con propietario único entre instancias; estados OSC 7501 y recuperación
+local autenticada OSC 7577 para agentes con ID explícito. Pruebas aisladas con dos
+PTY y el puente C; libghostty-vt 1.0.2 evaluado, sin cambiar el motor publicado.
+Siguen pendientes la aceptación visual con `agy` y la integración completa del
+nuevo motor. No se han migrado ni cerrado sesiones de la app instalada.
+[Detalles y comprobación](docs/session-service.md) · [Evaluación del motor](experiments/ghostty-vt/README.md).
+
+Included in test release **v0.8.18**: persistent local session service,
+cross-instance writer ownership, OSC 7501 status and authenticated local OSC 7577
+agent resume with explicit IDs. Isolated two-PTY and C bridge tests cover the new
+behavior. The libghostty-vt evaluation does not change the shipping parser. Live
+`agy` visual acceptance and full backend integration remain pending.
+
 ## Español
 
 ### Inventario contrastado
@@ -10,7 +26,7 @@ Revisión: **24 de noviembre de 2026**, nia_ **v0.8.0 beta**. Este inventario de
 | --- | --- | --- |
 | Terminal nativo | Implementado: SwiftUI/AppKit, Metal, PTY Rust, ANSI/Unicode. `native/Sources/NiaTerminalView.swift`, `src/terminal.rs`. | Validación más amplia de TUIs, IME/accesibilidad, emoji y reflow. No se han certificado garantías de latencia o consumo de recursos. |
 | Sesiones y organización | Implementado: nombres separados del ID, colores, búsqueda, arrastre, archivado/reapertura, historial independiente. `NiaApp.swift`, `src/storage.rs`. | UX y migraciones siguen en beta. |
-| Split y ventanas | Implementado: dos paneles, orientación, tamaños propios, varias ventanas y layouts SQLite. `NiaApp.swift`, `src/lib.rs`. | La asignación de sesiones es por proceso. Falta coordinación entre procesos independientes y recuperación completa de escenas macOS. |
+| Split y ventanas | Implementado: dos paneles, orientación, tamaños propios, varias ventanas y layouts SQLite. `NiaApp.swift`, `src/lib.rs`. | El servicio de desarrollo coordina escritores entre procesos. Sigue pendiente la recuperación completa de escenas macOS. |
 | Restauración local | Parcial: metadatos, salida, shell, cwd y venv existente. `Terminal::spawn`, `snapshot_state`, hooks Zsh. | No restaura RAM ni procesos locales terminados. La detección de cwd/venv depende de Zsh; no migra proyectos ni instala entornos. |
 | Scroll e historial | Implementado con límites: ANSI en disco, índice SQLite y scrollback de 1.000–100.000 filas. `src/history.rs`, `src/persistence.rs`, `src/lib.rs`. | Replay inicial de logs grandes; wrapping histórico sin tamaños originales; el índice de texto no reproduce una TUI. Un cierre forzado puede perder salida aún en cola. |
 | Historial de comandos | Implementado para Zsh local: duración, resultado, directorio, repeticiones y anclas OSC 133. | Vista limitada a 200 comandos recientes, sin paginación completa de esa lista. Comandos antiguos sin ancla; líneas de edición complejas pueden no reconstruirse en el índice. |
@@ -23,7 +39,7 @@ Revisión: **24 de noviembre de 2026**, nia_ **v0.8.0 beta**. Este inventario de
 | Backup cifrado | CLI implementada con restic: init, backup, snapshots, check y restore a destino nuevo. `src/bin/nia-backup.rs`, `RECOVERY.md`. | **La pestaña Backup nativa solo informa**; no configura ni ejecuta. Sin programación, UI guiada de recuperación ni prueba reciente documentada de desastre entre dos Macs. SQLite se captura consistentemente, pero logs y DB no forman un punto atómico común. Hay un ZIP temporal local en claro antes del cifrado. |
 | Handoff entre Macs | Manual/experimental: `scripts/nia-handoff.sh` y `README-HANDOFF.md`. | Exporta/restaura snapshots; no reconcilia cambios concurrentes, no mueve procesos ni instala rutas, proyectos, venvs o credenciales. |
 | Nia Sync | **Beta implementada:** Google Drive directo o carpeta iCloud/Drive, OAuth PKCE, cifrado, clave en Keychain, selección, checkpoints incrementales, continuidad explícita y versiones concurrentes. `NiaSync*.swift`, `src/sync_store.rs`, [guía](README-SYNC.md). | Pendiente prueba real en dos Macs, conversaciones internas de agentes, layouts compartidos, retención/borrados, revocación de claves y optimización de historiales grandes. No mueve procesos ni proyectos. |
-| Servicio persistente de sesiones | **No implementado.** Las PTY locales pertenecen al proceso de la app. | Servicio residente, autorización de clientes, reconexión, propiedad y resize. No debe prometer migrar memoria de procesos entre hosts. |
+| Servicio persistente de sesiones | **Implementado en desarrollo:** PTY fuera de la app, socket privado, reconexión, propietario exclusivo y resize. `src/session_service.rs`, `src/core_client.rs`. | Falta aceptación visual de la candidata; no migra RAM entre hosts ni conserva procesos tras reiniciar macOS. |
 | Acciones configurables | Cargador TOML y prototipo histórico en `src/actions.rs`, `src/main.rs`, `examples/actions.toml`. | **No conectado a la UI nativa actual ni a su FFI.** No confundirlo con Quick Insert ni con el validador de comandos IA. |
 | Fuentes descargables | Implementado y validado: cinco familias, integridad/licencias y registro por proceso. `NiaFonts.swift`, `FontCatalog.json`. | Registro por proceso; no instala las fuentes globalmente. |
 | Consumo Claude/Codex | Implementado: consultas reales de cuenta por CLI cada cinco minutos. Claude usa `get_usage` sin mensajes al modelo y distingue cuota general y por modelo. Adaptador de tokens de sesión opcional. `NiaUsage*`, `NiaCodexUsage.swift`, `NiaClaudeUsage.swift`, `nia-usage-bridge.rs`. | Lectura Claude real contrastada con `/usage`; regresiones para impedir que un informe de sesión sustituya la cuota. Requiere CLI reciente y sesión iniciada; la consulta Claude es experimental y puede cambiar. Los planes pueden omitir límites. Tokens de cuenta/sesión no equivalen a cuota semanal. |
@@ -46,7 +62,7 @@ Revisión: **24 de noviembre de 2026**, nia_ **v0.8.0 beta**. Este inventario de
 | Beta; falta prueba física | Primer sync de metadatos entre dos Macs emparejados. | IDs permanentes de dispositivo/sesión, claves recuperables, journal y transporte cifrado; cambios offline, duplicados, reintentos y conflicto concurrente sin pérdida silenciosa. |
 | Incremental listo; borrados pendientes | Historial incremental y borrados. | Bloques inmutables verificados, retención, tombstones y restauración histórica; un borrado o conflicto no destruye la copia recuperable. No copiar SQLite viva. |
 | Hecho (beta) | UI de continuidad. | Ver dispositivos, estado y errores; elegir abrir localmente o reconectar al host; informar si un proyecto/host no está disponible. |
-| P3 | Servicio local de PTY persistentes. | Cerrar/reabrir la UI conserva una PTY viva con reconexión autorizada, ownership y resize claros; un reinicio del host tiene un comportamiento definido. |
+| Hecho en desarrollo | Servicio local de PTY persistentes. | Cerrar/reabrir la UI conserva una PTY viva con reconexión autorizada, ownership y resize claros; un reinicio del host tiene un comportamiento definido. |
 | P3 | Agentes, shells y acciones. | Detectar IDs de agentes sin ambigüedad ni replay arbitrario; ampliar hooks a Bash/Fish donde proceda; portar acciones TOML si siguen formando parte del producto. |
 
 Este orden es una propuesta, no un compromiso de fechas. La beta de Sync se ha implementado después de la web: cubre claves, identidad, checkpoints incrementales y UI de continuidad. El daemon, retención/borrados y el resto de pendientes siguen abiertos.
@@ -64,10 +80,10 @@ This inventory describes nia_ **v0.8.0 beta**, the source included in `main`, av
 ### Built, partial and missing
 
 - **Built in beta:** native SwiftUI/AppKit/Metal terminal and Rust PTY core; named, colored, searchable and reorderable sessions; split panes; persistent history; Zsh command timeline and output anchors; selection/copy, file drops, links, Quick Insert; English/Spanish UI and appearance; optional local/hosted AI and an internal model. Exact local Zsh `exit`/`logout` can request confirmation.
-- **Partial/experimental:** multi-window restoration and ownership (coordinated within one process); cwd/venv recovery (Zsh and existing environments); TUI compatibility, reflow and transparency; explicit-ID agent resume; SSH/tmux reconnection; CLI encrypted backups and manual handoff. Local process memory is not restored.
+- **Partial/experimental:** multi-window restoration and ownership (coordinated across instances by the development service); cwd/venv recovery (Zsh and existing environments); TUI compatibility, reflow and transparency; explicit-ID agent resume; SSH/tmux reconnection; CLI encrypted backups and manual handoff. Local process memory is not restored.
 - **Included in this beta:** five downloadable font families, optional Claude/Codex quota indicators, GitHub update checks and installation, native copy feedback and recent scrolling fixes. Codex and private release downloads were checked live; Claude's adapter was tested with controlled fixtures and still needs an actual connected-session quota check. The updater still needs a complete end-to-end run with a newer published release.
 - **New development beta:** Nia Sync shares encrypted incremental checkpoints through direct Google Drive or an iCloud/Drive folder, with explicit selection, recoverable keys, device identities, a continuation UI and retained concurrent branches. See [the setup and limits](README-SYNC.md#english).
-- **Missing:** a real two-Mac sync validation; agent conversation transfer, shared layouts, sync retention/deletions, key rotation/revocation; a resident local PTY service; automatic agent conversation-ID discovery; backup configuration/execution/scheduling and guided restore in SwiftUI; complete history retention/redaction; broader shell integration; independent-process coordination; Apple notarization and broader accessibility/performance validation.
+- **Missing:** a real two-Mac sync validation; agent conversation transfer, shared layouts, sync retention/deletions, key rotation/revocation; automatic agent conversation-ID discovery; backup configuration/execution/scheduling and guided restore in SwiftUI; complete history retention/redaction; broader shell integration; Apple notarization and broader accessibility/performance validation.
 - **Legacy-only:** configurable TOML actions have a parser and historical UI, but no current native UI/FFI integration. This is distinct from Quick Insert and AI command validation.
 
 ### Cross-Mac continuity
@@ -82,9 +98,9 @@ This inventory describes nia_ **v0.8.0 beta**, the source included in `main`, av
 4. Implement paired-device metadata sync: stable IDs, recoverable keys, a journal, encrypted transport, offline/retry/idempotency and visible conflict handling.
 5. Add immutable history chunks, tombstones, retention and recoverable versions; never silently discard concurrent work.
 6. Add device/status UI and explicit choices between opening locally and reconnecting remotely.
-7. Consider a resident authorized PTY service and automatic agent-ID discovery, then broader shell hooks and native configurable actions.
+7. Validate the new local PTY service visually; improve agent-ID discovery, broader shell hooks and native configurable actions.
 
-These are proposed priorities, not delivery dates. Sync was implemented after the website task; the resident PTY daemon is still pending. Automated tests and a signed native build does not certify cross-Mac synchronization, every terminal feature or the earlier physical-activation incident. See the Spanish evidence table above and the linked repository documents for source locations and precise limits.
+These are proposed priorities, not delivery dates. Sync was implemented after the website task; the resident PTY service is now implemented in development. Automated tests and a signed native build does not certify cross-Mac synchronization, every terminal feature or the earlier physical-activation incident. See the Spanish evidence table above and the linked repository documents for source locations and precise limits.
 
 ### Validación de Nia Sync / Nia Sync validation
 

@@ -36,6 +36,8 @@ if [[ ! -d "$ENGINE_SRC/.git" ]]; then
     mkdir -p "$ROOT/.build"
     git clone --depth 1 --branch v1.0.0 https://github.com/ggml-org/llama.cpp.git "$ENGINE_SRC"
 fi
+# Nia uses localhost HTTP; macOS URLSession handles HTTPS/model downloads.
+# Disable helper TLS to avoid a runtime dependency on Homebrew OpenSSL.
 # Nia only uses the JSON API. Do not build/download llama.cpp's browser UI.
 # Remove UI assets from previous failed builds: some llama.cpp releases try to
 # embed incomplete stale assets even with UI disabled.
@@ -52,9 +54,9 @@ fi
 cmake -S "$ENGINE_SRC" -B "$ROOT/.build/llama-build" \
     -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
     -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
-    -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+    -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF
 cmake --build "$ROOT/.build/llama-build" --target llama-server --config Release -j 4
-cargo build --release --lib --bin nia-backup --bin nia-usage-bridge
+cargo build --release --lib --bin nia-backup --bin nia-usage-bridge --bin nia-session-service
 # Build in staging: never leave a half-built dist/nia_.app behind.
 mkdir -p "$(dirname "$FINAL_APP")"
 APP="$(mktemp -d "$(dirname "$FINAL_APP")/.nia-build.XXXXXX")/nia_.app"
@@ -96,9 +98,10 @@ swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx14.0" \
     -framework AppKit -o "$APP/Contents/MacOS/nia-update-installer"
 install -m 755 target/release/nia-backup "$APP/Contents/MacOS/nia-backup"
 install -m 755 target/release/nia-usage-bridge "$APP/Contents/MacOS/nia-usage-bridge"
+install -m 755 target/release/nia-session-service "$APP/Contents/MacOS/nia-session-service"
 install -m 755 "$ROOT/.build/llama-build/bin/llama-server" "$APP/Contents/MacOS/nia-llama-server"
-# Static build must not depend on unbundled Homebrew llama/ggml dylibs.
-if otool -L "$APP/Contents/MacOS/nia-llama-server" | grep -Eq '/(opt/homebrew|usr/local)/(opt|lib)/.*(llama|ggml)'; then
+# The distributed helper must not depend on any unbundled Homebrew dylib.
+if otool -L "$APP/Contents/MacOS/nia-llama-server" | grep -Eq '/(opt/homebrew|usr/local)/.*\.dylib'; then
     echo "ERROR: llama-server contiene dependencias externas no empaquetadas" >&2
     exit 1
 fi
@@ -115,7 +118,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>nia</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>nia_.icns</string>
-  <key>CFBundleShortVersionString</key><string>0.8.17</string>
+  <key>CFBundleShortVersionString</key><string>0.8.18</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -170,6 +173,7 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP/Contents/Frameworks/libnia_core.dylib"
 codesign --force --sign - "$APP/Contents/MacOS/nia-backup"
 codesign --force --sign - "$APP/Contents/MacOS/nia-usage-bridge"
+codesign --force --sign - "$APP/Contents/MacOS/nia-session-service"
 codesign --force --sign - "$APP/Contents/MacOS/nia-llama-server"
 codesign --force --sign - "$APP/Contents/MacOS/nia-update-installer"
 codesign --force --sign - "$APP"

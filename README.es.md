@@ -35,7 +35,7 @@ nia_ es un **terminal experimental nativo para macOS** que combina una interfaz 
 - La distribución anterior se migra una sola vez y las nuevas ventanas empiezan vacías.
 - La restauración de todas las ventanas tras cerrar nia_ todavía depende del sistema de escenas de macOS.
 
-La coordinación de espacios de trabajo es por proceso: abrir procesos separados de la aplicación crea motores de terminal y registros de asignación de sesiones separados. No comparten la coordinación en memoria de las ventanas abiertas con **⌘N**.
+El servicio local incluido también coordina instancias distintas de la app. Cada sesión tiene un único escritor. Cerrar una ventana libera sus sesiones sin terminar los procesos; salir y volver a abrir nia_ permite reconectarse a ellos. Reiniciar el Mac sí termina los procesos locales. [Funcionamiento, límites y pruebas](docs/session-service.md).
 
 ## Actualizaciones, fuentes y consumo de IA
 
@@ -43,7 +43,7 @@ La coordinación de espacios de trabajo es por proceso: abrir procesos separados
 - Los indicadores de consumo se muestran sin la cápsula de cristal en macOS 26+, con un separador vertical antes de los botones de la barra. El separador desaparece cuando no hay ningún proveedor visible.
 - **nia_ → Buscar actualizaciones…** consulta las releases de `vicktor/nia_`. En **Preferencias → Actualizaciones** puedes activar la búsqueda diaria y elegir **Estables y preliminares** (predeterminado) o **Solo estables**. Nunca ofrece una versión anterior a la instalada.
 - Primero consulta GitHub sin autenticación. Mientras el repositorio sea privado, nia_ puede usar la sesión existente de GitHub CLI (`gh`) para consultar y descargar releases. Esta alternativa se puede desactivar y nunca copia el token a nia_. Cuando el repositorio sea público, las actualizaciones funcionarán sin `gh` automáticamente.
-- Primero se descarga el ZIP de tu arquitectura y se verifican su SHA-256, el identificador, la versión, la compatibilidad con macOS y la firma del bundle. **Instalar y reiniciar…** pide confirmación: termina los trabajos locales antes de aceptarla. Guarda historiales y distribuciones, espera a que cierre esta instancia con todas sus ventanas y sustituye la app. Conserva la versión anterior hasta el arranque de la nueva y la recupera si Launch Services rechaza la apertura. No cierra otras instancias por la fuerza. Si la carpeta no permite escritura, ofrece el enlace a la instalación manual. Las releases actuales tienen firma ad hoc; esto no añade notarización de Apple.
+- Primero se descarga el ZIP de tu arquitectura y se verifican su SHA-256, el identificador, la versión, la compatibilidad con macOS y la firma del bundle. **Instalar y reiniciar…** pide confirmación. Las sesiones del servicio incluido siguen vivas; actualizar desde una versión anterior sin ese servicio sí termina las PTY locales de la app antigua. Guarda historiales y distribuciones, espera a que cierre esta instancia con todas sus ventanas y sustituye la app. Conserva la versión anterior hasta el arranque de la nueva y la recupera si Launch Services rechaza la apertura. No cierra otras instancias por la fuerza. Si la carpeta no permite escritura, ofrece el enlace a la instalación manual. Las releases actuales tienen firma ad hoc; esto no añade notarización de Apple.
 - **Preferencias → Fuentes** permite descargar y usar **JetBrains Mono**, **Fira Code**, **Cascadia Code**, **IBM Plex Mono** y **Source Code Pro**. Los archivos proceden de una revisión fijada del repositorio oficial de Google Fonts, incluyen la licencia OFL y se comprueban contra un SHA-256 incluido en el catálogo. Se registran solo para nia_; no se instalan globalmente. El terminal dibuja por celdas y no activa ligaduras entre caracteres.
 - **Preferencias → IA → Consumo de Claude y Codex** activa una barra opcional de cuota semanal utilizada. Al pulsarla se muestran también las ventanas de cuota disponibles, su reinicio y los tokens con su ámbito indicado. Los datos ausentes o caducados no se convierten en cero.
 - **Codex** utiliza su CLI local y los métodos de consulta de cuenta de `app-server`, cada cinco minutos. No inicia conversaciones ni genera tokens. Puedes seleccionar el ejecutable si no se detecta. El total de tokens, cuando existe, es acumulado de la cuenta y no representa el límite semanal.
@@ -52,6 +52,13 @@ La coordinación de espacios de trabajo es por proceso: abrir procesos separados
 
 
 ## Actividad de las sesiones
+
+Los programas que emiten OSC 7501 pueden indicar que están trabajando, esperando
+respuesta, han terminado o han fallado, con un mensaje y progreso opcional en la
+ayuda del indicador. Los informes autenticados OSC 7577 permiten guardar el ID
+de una conversación compatible para recuperarla localmente. Los clientes que no
+emiten esos mensajes mantienen el comportamiento anterior: esto no descubre sus
+ID automáticamente. [Protocolos y límites](docs/session-service.md).
 
 El punto de color de la sesión pulsa suavemente mientras hay un comando, agente
 o trabajo en segundo plano, aunque no produzca salida. Los trabajos suspendidos

@@ -28,7 +28,9 @@ struct SessionEntry: Decodable, Identifiable, Hashable {
     let color: String
     let remote_host: String?
     var has_activity: Bool? = nil
-    var hasActivity: Bool { !closed && has_activity == true }
+    var program_status: NiaProgramStatus? = nil
+    var hasActivity: Bool { !closed && (program_status.map { $0.state == "working" } ?? (has_activity == true)) }
+    var activityLabel: String { program_status?.detail ?? NiaL10n.string(hasActivity ? "Procesos en marcha" : "En reposo") }
 }
 struct NiaCommandMark: Decodable, Identifiable {
     let id: Int64
@@ -155,10 +157,13 @@ private struct WorkspaceLayout: Codable {
         return true
     }
     static func release(_ session: String, window: String) {
-        if owners[session] == window { owners.removeValue(forKey: session) }
+        if owners[session] == window {
+            owners.removeValue(forKey: session)
+            if let handle { _ = session.withCString { nia_release_session(handle, $0) } }
+        }
     }
     static func releaseAll(_ window: String) {
-        owners = owners.filter { $0.value != window }
+        for session in owners.filter({ $0.value == window }).keys { release(session, window: window) }
     }
     static func prepareForUpdate() throws {
         for model in models.compactMap({ $0.value }) {
@@ -761,20 +766,18 @@ struct MainWindow: View {
                                 }
                                 Spacer(minLength: 0)
                                 ZStack {
-                                    NiaSessionActivityDot(color: Color(hexRGB: item.color), active: item.hasActivity)
+                                    NiaSessionActivityDot(color: Color(hexRGB: item.color), active: item.hasActivity, status: item.program_status)
                                     ColorPicker("Color de sesión", selection: Binding(
                                         get: { Color(hexRGB: model.sessions.first(where: { $0.id == item.id })?.color ?? item.color) },
                                         set: { model.setColor($0, for: item.id) }
                                     ), supportsOpacity: false)
                                     .labelsHidden()
-                                    .accessibilityValue(Text(LocalizedStringKey(item.hasActivity ? "Procesos en marcha" : "En reposo")))
+                                    .accessibilityValue(Text(verbatim: item.activityLabel))
                                     .blendMode(.destinationOver)
                                     .opacity(0.015)
                                 }
                                 .frame(width: 18, height: 18) // 18pt hit target, 8pt visible color dot
-                                .help(Text(LocalizedStringKey(item.hasActivity
-                                    ? "Hay procesos en marcha en esta sesión. Pulsa para cambiar el color."
-                                    : "Cambiar color de la sesión")))
+                                .help(Text(verbatim: item.activityLabel + "\n" + NiaL10n.string("Cambiar color de la sesión")))
                             }
                             .tag(item.id)
                             .contentShape(Rectangle())

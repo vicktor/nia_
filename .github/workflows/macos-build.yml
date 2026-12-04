@@ -37,7 +37,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Test Rust targets
-        run: cargo test --locked --all-targets
+        run: |
+          cargo test --locked --all-targets
+          cargo build --locked --lib --bin nia-session-service
 
       - name: Test Python checks and website
         run: |
@@ -80,6 +82,7 @@ jobs:
         run: |
           test -x dist/nia_.app/Contents/MacOS/nia
           test -x dist/nia_.app/Contents/MacOS/nia-backup
+          test -x dist/nia_.app/Contents/MacOS/nia-session-service
           test -x dist/nia_.app/Contents/MacOS/nia-llama-server
           plutil -lint dist/nia_.app/Contents/Info.plist
           codesign --verify --deep --strict dist/nia_.app

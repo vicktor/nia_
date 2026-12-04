@@ -1,6 +1,6 @@
 [package]
 name = "nia"
-version = "0.8.17"
+version = "0.8.18"
 edition = "2021"
 autobins = false
 
@@ -21,12 +21,18 @@ tempfile = "3"
 serde_json = "1"
 walkdir = "2"
 shell-words = "1.1"
+base64 = "0.22"
+sha2 = "0.10"
 
 [patch.crates-io]
 # vt100 0.18.1 plus CBT/DECAWM support used by agy's differential renderer.
 vt100 = { path = "vendor/vt100" }
 # Preserve bytes following a UTF-8 character split between PTY packets.
 vte = { path = "vendor/vte" }
+
+[[bin]]
+name = "nia-session-service"
+path = "src/bin/nia-session-service.rs"
 
 [[bin]]
 name = "nia-backup"
@@ -38,4 +44,4 @@ path = "src/bin/nia-usage-bridge.rs"
 
 [lib]
 name = "nia_core"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]

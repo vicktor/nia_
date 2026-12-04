@@ -35,7 +35,7 @@ nia_ is an **experimental native terminal for macOS** combining SwiftUI/AppKit c
 - The original layout is migrated once; new windows start empty.
 - macOS scene restoration is not guaranteed to recreate every previously closed window yet.
 
-This workspace coordination is per process: launching separate app processes creates separate terminal managers and session-ownership registries. They do not share the in-memory coordination used by windows opened with **⌘N**.
+The bundled local session service also coordinates separate app instances. Each session has one writer. Closing a window releases its sessions without terminating their processes; quitting/reopening nia_ reconnects to them. Rebooting the Mac still ends local processes. [Behavior, limits and tests](docs/session-service.md).
 
 ## Updates, fonts and AI usage
 
@@ -43,7 +43,7 @@ This workspace coordination is per process: launching separate app processes cre
 - The usage indicators sit without a surrounding glass capsule on macOS 26+, with a vertical separator before the toolbar buttons. The separator is hidden when no provider is shown.
 - **nia_ → Check for updates…** reads `vicktor/nia_` GitHub Releases. **Settings → Updates** controls daily checks and the **Stable and prerelease versions** (default) or **Stable versions only** channel. Older versions are never offered.
 - GitHub is queried without authentication first. While the repository is private, nia_ can use your existing GitHub CLI (`gh`) session for release metadata and downloads. This fallback is configurable and never copies the token into nia_. When the repository becomes public, updates work without `gh` automatically.
-- The architecture-specific ZIP is checked against its SHA-256, bundle identifier, version, macOS compatibility and code signature. **Install and restart…** asks for confirmation: finish local work first. It saves histories and layouts, waits for this instance and all its windows to quit, then replaces the app. The old bundle is retained until the new version starts and restored if Launch Services rejects opening it. Other instances are never forcibly closed. An unwritable application folder offers a link for manual installation. Existing releases are ad-hoc signed; this does not add Apple notarization.
+- The architecture-specific ZIP is checked against its SHA-256, bundle identifier, version, macOS compatibility and code signature. **Install and restart…** asks for confirmation. Sessions already owned by the bundled service keep running; upgrading from a version without it still ends that old app’s local PTYs. It saves histories and layouts, waits for this instance and all its windows to quit, then replaces the app. The old bundle is retained until the new version starts and restored if Launch Services rejects opening it. Other instances are never forcibly closed. An unwritable application folder offers a link for manual installation. Existing releases are ad-hoc signed; this does not add Apple notarization.
 - **Settings → Fonts** offers **JetBrains Mono**, **Fira Code**, **Cascadia Code**, **IBM Plex Mono** and **Source Code Pro**. Downloads come from a pinned revision of the official Google Fonts repository, include the OFL license and are verified against catalog SHA-256 hashes. Fonts are registered only for nia_, without a global installation. The terminal renders individual cells and does not enable multi-character ligatures.
 - **Settings → AI → Claude and Codex usage** enables an optional bar showing used weekly quota. Click it for available quota windows, reset dates and token counts with their scope. Missing or expired data is never shown as zero.
 - **Codex** uses its local CLI and read-only `app-server` account methods every five minutes. It does not create conversations or generate tokens. Select its executable if detection fails. When available, tokens are an account lifetime total, not the weekly limit.
@@ -52,6 +52,13 @@ This workspace coordination is per process: launching separate app processes cre
 
 
 ## Session activity
+
+Programs that emit OSC 7501 can show explicit working, waiting, completed and
+error states, with a message and optional progress in the tooltip. Authenticated
+OSC 7577 reports can save a supported agent’s stable conversation ID for local
+recovery. Clients that do not emit these reports keep the existing behavior;
+this does not discover their conversation IDs automatically.
+[Protocol support and limits](docs/session-service.md).
 
 The session color dot gently pulses while a local command, agent or background
 job is running, even if it produces no output. Suspended jobs also keep the
@@ -104,7 +111,7 @@ The top toolbar now also includes a **Command timeline** button. Commands that w
 
 In a local Zsh session, nia_ records **completed commands** together with their start time, working directory, duration, and exit code. Open the timeline with **⌘⇧H** for the focused session or **right-click a session → Command timeline**. Search by command or directory; copy a command or insert it into the terminal without executing it.
 
-- Uses built-in Zsh `preexec`/`precmd` hooks and an indexed SQLite table. No daemon, model, or periodic terminal text parsing.
+- Uses built-in Zsh `preexec`/`precmd` hooks and an indexed SQLite table. No additional model or periodic terminal text parsing.
 - The timeline loads at most the latest **200 commands** when opened; the data remains available in SQLite and encrypted backups after restart.
 - Command recording currently tracks **local Zsh only**. **View output** navigates the indexed transcript when a command has a navigation marker.
 - Commands may contain credentials. Treat the database and backups as sensitive.
@@ -123,7 +130,7 @@ In a local Zsh session, nia_ records **completed commands** together with their 
 
 Local Zsh now emits an invisible **OSC 133** marker at command start. The streaming history indexer records its exact indexed line in SQLite, independently from the visible PTY. Open the Command Timeline (⌘⇧H) and choose **View output** to jump to the matching transcript page without running the command again. The existing **Copy** and **Insert** actions are unchanged.
 
-- No new daemons or renderer scanning; markers are parsed as ANSI bytes arrive.
+- No renderer scanning; the session service parses markers as ANSI bytes arrive.
 - Historical commands recorded before this version have no anchor; **View output** is disabled until a command runs with the updated hooks.
 - Navigation uses nia_'s text-indexed historical scrollback; interactive fullscreen TUI rendering cannot be reconstructed pixel-for-pixel from text alone.
 - In-memory PTYs, shell state, agent resume and titlebar are unaffected.

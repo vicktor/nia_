@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_native_refresh import SOURCE, between
+from test_native_refresh import SOURCE, between, program_status_type
 
 
 STUBS = r'''
@@ -29,6 +29,7 @@ enum NiaL10n { static func string(_ value: String) -> String { value } }
     static var dismissed = Set<String>()
     static var closed = Set<String>()
     static var opened: [String] = []
+    static var released: [String] = []
     static var failDismiss = false
     static func sessions() -> String {
         let rows = ["left", "right", "removed"].map { id -> [String: Any] in
@@ -55,6 +56,10 @@ func nia_string_free(_ value: UnsafeMutablePointer<CChar>) { free(value) }
     FFI.opened.append(name)
     FFI.dismissed.remove(name)
     FFI.closed.remove(name)
+    return 0
+}
+@MainActor func nia_release_session(_ h: UnsafeMutableRawPointer?, _ id: UnsafePointer<CChar>) -> Int32 {
+    FFI.released.append(String(cString: id))
     return 0
 }
 @MainActor func nia_reload_sessions(_ h: UnsafeMutableRawPointer?) -> Int32 { 0 }
@@ -96,6 +101,17 @@ private extension NiaModel { func testRestore() { restoreWorkspace() } }
     @MainActor static func main() {
         let scenario = CommandLine.arguments[1]
         let model = NiaModel("original")
+        if scenario == "release" {
+            check(NiaSharedCore.claim("left", window: "original"), "first window claims its session")
+            check(NiaSharedCore.claim("right", window: "other"), "second window claims another session")
+            NiaSharedCore.release("left", window: "other")
+            check(FFI.released.isEmpty, "a stale release must not reach the service")
+            NiaSharedCore.releaseAll("original")
+            check(FFI.released == ["left"], "closing a window releases only its sessions through the service")
+            check(NiaSharedCore.claim("left", window: "other"), "released session can move to another window")
+            check(NiaSharedCore.owners["right"] == "other", "other window retains its session")
+            return
+        }
         if scenario == "synced" {
             FFI.closed = ["left", "right"]
             // Use the same per-session callback as Restore all, including reload.
@@ -186,7 +202,7 @@ class NativeWorkspaceTests(unittest.TestCase):
         cls.addClassCleanup(cls.temp.cleanup)
         path = Path(cls.temp.name)
         harness = path / "WorkspaceTests.swift"
-        harness.write_text(STUBS + types + core + MODEL + methods + "}\n" + HARNESS)
+        harness.write_text(STUBS + program_status_type() + types + core + MODEL + methods + "}\n" + HARNESS)
         cls.binary = path / "workspace-tests"
         result = subprocess.run([compiler, "-swift-version", "6", "-parse-as-library", str(harness), "-o", str(cls.binary)], capture_output=True, text=True, timeout=60)
         if result.returncode:
@@ -196,6 +212,7 @@ class NativeWorkspaceTests(unittest.TestCase):
         result = subprocess.run([str(self.binary), name], capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_window_close_releases_only_its_service_sessions(self): self.run_case("release")
     def test_new_scene_does_not_resurrect_removed_tab(self): self.run_case("new-scene")
     def test_stale_layout_does_not_resurrect_removed_tab(self): self.run_case("stale")
     def test_split_restart_and_explicit_reopen(self): self.run_case("split")

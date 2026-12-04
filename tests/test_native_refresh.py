@@ -23,6 +23,11 @@ def between(source, start, end):
     return source[begin:source.index(end, begin)]
 
 
+def program_status_type():
+    source = SOURCE.with_name("NiaSessionActivity.swift").read_text()
+    return between(source, "struct NiaProgramStatus:", "/// Only this small view")
+
+
 STUBS = r'''
 import Foundation
 
@@ -70,6 +75,7 @@ func cString(_ text: String) -> UnsafeMutablePointer<CChar> {
     FFI.creations += 1
     return UnsafeMutableRawPointer(bitPattern: 1)
 }
+@MainActor func nia_release_session(_ handle: UnsafeMutableRawPointer, _ id: UnsafePointer<CChar>) -> Int32 { 0 }
 @MainActor func nia_poll(_ handle: UnsafeMutableRawPointer) { FFI.polls += 1 }
 @MainActor func nia_maintain(_ handle: UnsafeMutableRawPointer) -> Int32 {
     FFI.maintenance += 1
@@ -384,7 +390,7 @@ class NativeRefreshTests(unittest.TestCase):
         cls.addClassCleanup(cls.temp.cleanup)
         path = Path(cls.temp.name)
         harness = path / "RefreshTests.swift"
-        harness.write_text(STUBS + sessions + queries + coordinator + MODEL_PREFIX + refresh + "\n}\n" + HARNESS)
+        harness.write_text(STUBS + program_status_type() + sessions + queries + coordinator + MODEL_PREFIX + refresh + "\n}\n" + HARNESS)
         cls.binary = path / "refresh-tests"
         compiled = subprocess.run(
             [compiler, "-swift-version", "6", "-parse-as-library", str(harness), "-o", str(cls.binary)],

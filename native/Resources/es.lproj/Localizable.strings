@@ -222,7 +222,7 @@
 "Cancelar descarga" = "Cancelar descarga";
 "Buscar de nuevo" = "Buscar de nuevo";
 "¿Instalar y reiniciar nia_?" = "¿Instalar y reiniciar nia_?";
-"Se cerrarán todas las ventanas de esta instancia y terminarán sus procesos locales. Se guardarán los historiales y las distribuciones antes de reiniciar. Termina primero los trabajos que tengas en marcha." = "Se cerrarán todas las ventanas de esta instancia y terminarán sus procesos locales. Se guardarán los historiales y las distribuciones antes de reiniciar. Termina primero los trabajos que tengas en marcha.";
+"Se cerrarán las ventanas de esta instancia y se guardarán los historiales y las distribuciones. Las sesiones del servicio local seguirán en marcha y se reconectarán al abrir nia_." = "Se cerrarán las ventanas de esta instancia y se guardarán los historiales y las distribuciones. Las sesiones del servicio local seguirán en marcha y se reconectarán al abrir nia_.";
 "Buscar actualizaciones automáticamente" = "Buscar actualizaciones automáticamente";
 "Canal de actualizaciones" = "Canal de actualizaciones";
 "Estables y preliminares" = "Estables y preliminares";
@@ -383,3 +383,9 @@
 "Desconectar tokens de sesión" = "Desconectar tokens de sesión";
 "Opcional: conecta la línea de estado para mostrar los tokens de la última sesión. Conserva el comando anterior y requiere reiniciar las sesiones de Claude abiertas. La cuota semanal se consulta sin este adaptador." = "Opcional: conecta la línea de estado para mostrar los tokens de la última sesión. Conserva el comando anterior y requiere reiniciar las sesiones de Claude abiertas. La cuota semanal se consulta sin este adaptador.";
 "Claude y Codex consultan sus cuotas cada cinco minutos mediante sus CLI, sin enviar mensajes al modelo. Los límites dependen del plan; no se leen conversaciones ni se guardan credenciales." = "Claude y Codex consultan sus cuotas cada cinco minutos mediante sus CLI, sin enviar mensajes al modelo. Los límites dependen del plan; no se leen conversaciones ni se guardan credenciales.";
+
+// Program Status Protocol
+"Trabajando" = "Trabajando";
+"Esperando respuesta" = "Esperando respuesta";
+"Tarea terminada" = "Tarea terminada";
+"Error en la tarea" = "Error en la tarea";
