@@ -1,6 +1,6 @@
 # nia_ — Estado de la beta / Beta status
 
-Versión actual: nia_ **v0.8.19 beta**. Este inventario describe el código incluido en `main`, su validación y las funciones pendientes. La aplicación se compila y ejecuta en macOS; no todas las funciones tienen validación física entre dos ordenadores.
+Versión actual: nia_ **v0.8.20 beta**. Este inventario describe el código incluido en `main`, su validación y las funciones pendientes. La aplicación se compila y ejecuta en macOS; no todas las funciones tienen validación física entre dos ordenadores.
 
 ## Release de prueba — 11 de diciembre de 2026 / Test release — December 11, 2026
 
@@ -11,9 +11,9 @@ VT, conservando colores, Unicode y palabras partidas por el ancho del terminal.
 El botón de actualizar incorpora la salida reciente. La búsqueda respeta el
 límite de scrollback; no recorre el registro completo del disco. Pruebas Rust,
 AppKit, PTY y puente C cubren la búsqueda y el aislamiento entre sesiones.
-Si sigue activo un servicio anterior, hay que reiniciarlo para disponer de la
-búsqueda; cerrar solo la ventana no termina ese servicio. La app muestra una
-indicación y conserva los procesos existentes.
+**v0.8.20** permite buscar con un servicio anterior activo.
+La app reconstruye el historial guardado a partir del registro ANSI en segundo
+plano y el servicio sigue gestionando los procesos existentes.
 
 Se mantienen el servicio local persistente, el propietario único entre
 instancias, los estados OSC 7501 y la recuperación local autenticada OSC 7577.
@@ -26,9 +26,9 @@ matches, an index/total counter and wraparound navigation with ↩/⇧↩ and �
 A cancellable worker scans a stable VT snapshot, preserving colors, Unicode and
 soft-wrapped words. Refresh includes recent output. Search respects the configured
 scrollback limit and does not scan the full disk log. Rust, AppKit, PTY and C bridge
-tests cover search and session isolation. An older running session service must
-be restarted to enable search; merely closing the window keeps it alive. The app
-explains this without terminating existing processes.
+tests cover search and session isolation. **v0.8.20** lets search run
+with an older service still active. The app reconstructs saved history from the
+ANSI log in the background while that service keeps its existing processes alive.
 
 Persistent sessions, cross-instance ownership, OSC 7501 status and authenticated
 local OSC 7577 resume remain included. The libghostty-vt evaluation does not change

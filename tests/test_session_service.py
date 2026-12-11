@@ -329,6 +329,26 @@ time.sleep(20)
         self.assertEqual(result.returncode, 0, result.stderr.decode())
         self.assertIn(b"PASS service C ABI", result.stdout)
 
+    def test_find_with_a_running_v0818_service(self):
+        legacy = os.environ.get("NIA_TEST_LEGACY_SERVICE")
+        if not legacy:
+            self.skipTest("Set NIA_TEST_LEGACY_SERVICE to the bundled v0.8.18 helper")
+        self.service.terminate()
+        self.service.communicate(timeout=5)
+        self.socket_path.unlink(missing_ok=True)
+        self.service = subprocess.Popen([legacy], env=self.env, cwd=self.base,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.wait(self.socket_path.exists)
+        legacy_client = self.client()
+        with self.assertRaisesRegex(RuntimeError, "^Unknown session service method$"):
+            legacy_client.call("nia_find", "ffi", '{"action":"poll"}')
+        # The C client reconnects after creating a shell with a memory-only
+        # variable, searches the existing output, and keeps using that shell.
+        self.test_native_c_abi_reconnects_to_the_same_service()
+        self.assertIsNone(self.service.poll())
+        self.assertTrue(any(s["id"] == "ffi" and s["closed"]
+                            for s in json.loads(legacy_client.call("nia_sessions"))))
+
     def test_app_starts_detached_service_which_outlives_the_app_process(self):
         executable = self.ffi_program()
         self.service.terminate()

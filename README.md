@@ -96,7 +96,7 @@ The new arrow shortcuts send the standard Meta+B/Meta+F and Ctrl+A/Ctrl+E sequen
 
 Find highlights all visible matches in yellow and the selected match in orange, with an **index / total** counter. It searches literal text without distinguishing uppercase and lowercase, including words split across soft-wrapped rows and Unicode terminal cells. Colors and styles are preserved. The search covers the current screen and retained scrollback (the configured 1,000–100,000 rows), not the separate full log on disk. Scanning runs on a cancellable worker; typing is debounced. Results use a stable snapshot so background output cannot move the match being read. Use the refresh button to include newer output. Resizing refreshes the snapshot at the new terminal size. Each window searches its active pane; closing search or typing in the terminal returns to its normal view without executing a command.
 
-When upgrading from a session service that predates terminal search, existing processes are left running. The search bar reports that the service needs updating; restart the Mac when it is safe to end those processes. Merely reopening the app intentionally keeps the old service alive.
+If an older session service is still running after an update, find reconstructs the saved ANSI output at the current terminal size and searches the configured scrollback. This keeps the original processes running. Very recent output may take a moment to be saved, and lines may wrap differently after a resize. Hit refresh to include newly saved output.
 
 ## Smart links (iTerm2-inspired, lightweight)
 

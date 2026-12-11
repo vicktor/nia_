@@ -406,4 +406,4 @@
 "Terminal search stopped" = "Terminal search stopped";
 "Search text is too long" = "Search text is too long";
 "Terminal search is closed" = "Terminal search is closed";
-"Terminal search requires the updated session service. Restart your Mac when you can close your running processes." = "Terminal search requires the updated session service. Restart your Mac when you can close your running processes.";
+"Unable to read saved terminal history" = "Unable to read saved terminal history";

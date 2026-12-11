@@ -93,13 +93,11 @@ struct NiaFindReply: Decodable {
         var reply = first
         while !Task.isCancelled {
             guard let value = reply else {
-                error = NiaL10n.string("No se pudo buscar en el terminal")
-                busy = false
+                fail("No se pudo buscar en el terminal")
                 return
             }
             if let message = value.error {
-                error = NiaL10n.string(message)
-                busy = false
+                fail(message)
                 return
             }
             if value.screen != nil {
@@ -108,9 +106,19 @@ struct NiaFindReply: Decodable {
                 busy = false
                 return
             }
+            guard value.busy == true else {
+                fail("No se pudo buscar en el terminal")
+                return
+            }
             do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
             reply = call(["action": "poll"])
         }
+    }
+    private func fail(_ message: String) {
+        if started { _ = call(["action": "close"]) }
+        started = false
+        busy = false
+        error = NiaL10n.string(message)
     }
 }
 

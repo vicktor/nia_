@@ -374,9 +374,13 @@ impl Store {
 
     // Internal path names are not derived directly from user input.
     pub(crate) fn log_path(&self, id: &str) -> PathBuf {
+        Self::session_log_path(&self.home, id)
+    }
+
+    pub(crate) fn session_log_path(base: &std::path::Path, id: &str) -> PathBuf {
         let mut key = String::with_capacity(id.len() * 2);
         for b in id.bytes() { key.push_str(&format!("{b:02x}")); }
-        self.home.join("logs").join(format!("{key}.bin"))
+        base.join("logs").join(format!("{key}.bin"))
     }
 
     pub fn log_file(&self, id: &str) -> Result<File> {

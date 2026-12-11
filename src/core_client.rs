@@ -2,10 +2,13 @@
 //! C bridge: preserve the existing ABI while moving session ownership out of
 //! the app. In development harnesses without a helper, use the embedded core.
 use crate::session_service::Client;
+use crate::terminal_find::{FindTask, Request as FindRequest};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     ffi::{c_char, CString},
+    num::NonZeroU16,
     os::raw::c_int,
     ptr,
 };
@@ -16,6 +19,9 @@ enum Backend {
 pub struct CoreHandle {
     backend: Backend,
     error: String,
+    // Set only when the connected service does not implement nia_find.
+    legacy_find: Option<HashMap<String, FindTask>>,
+    scrollback_lines: usize,
 }
 impl CoreHandle {
     fn call(&mut self, method: &str, args: Vec<Value>) -> Result<Vec<u8>> {
@@ -62,6 +68,8 @@ pub extern "C" fn nia_core_new() -> *mut CoreHandle {
     Box::into_raw(Box::new(CoreHandle {
         backend,
         error: String::new(),
+        legacy_find: None,
+        scrollback_lines: 10000,
     }))
 }
 #[no_mangle]
@@ -103,6 +111,9 @@ pub unsafe extern "C" fn nia_release_session(p: *mut CoreHandle, name: *const c_
     let Ok(name) = crate::text_arg(name) else {
         return -1;
     };
+    if let Some(tasks) = &mut handle.legacy_find {
+        tasks.remove(name);
+    }
     match handle.call("nia_release_session", vec![name.into()]) {
         Ok(_) => 0,
         Err(_) => -1,
@@ -181,6 +192,64 @@ text_bridge!(nia_take_exit_requests());
 int_bridge!(nia_confirm_exit(name: *const c_char));
 
 text_bridge!(nia_command_marks(session: *const c_char));
+
+impl CoreHandle {
+    fn find(&mut self, session: &str, payload: &str) -> Result<Vec<u8>> {
+        if self.legacy_find.is_none() {
+            match self.call("nia_find", vec![session.into(), payload.into()]) {
+                Ok(bytes) => return Ok(bytes),
+                Err(error) if self.error != "Unknown session service method" => return Err(error),
+                Err(_) => self.legacy_find = Some(HashMap::new()),
+            }
+        }
+        self.error.clear();
+        let request = FindRequest::parse(payload).map_err(anyhow::Error::msg)?;
+        if matches!(request, FindRequest::Start { .. }) {
+            // Ask the old service for the grid size using its existing read-only
+            // snapshot API. Keep using the same service for all PTY operations.
+            let frame = self.call("nia_screen_snapshot", vec![session.into(), 0.into()])?;
+            let (rows, cols) = legacy_snapshot_size(&frame)?;
+            let root = crate::storage::Store::base_dir()?;
+            let path = crate::storage::Store::session_log_path(&root, session);
+            let task =
+                FindTask::from_log(session.to_owned(), path, rows, cols, self.scrollback_lines)?;
+            if let Some(tasks) = &mut self.legacy_find {
+                tasks.insert(session.to_owned(), task);
+            }
+        }
+        let reply = if let Some(tasks) = &mut self.legacy_find {
+            if matches!(request, FindRequest::Close) {
+                tasks.remove(session);
+                serde_json::json!({"busy": false})
+            } else {
+                tasks
+                    .get_mut(session)
+                    .context("Terminal search is closed")?
+                    .apply(request)
+            }
+        } else {
+            anyhow::bail!("Terminal search is closed");
+        };
+        Ok(serde_json::to_vec(&reply)?)
+    }
+}
+
+fn legacy_snapshot_size(frame: &[u8]) -> Result<(NonZeroU16, NonZeroU16)> {
+    anyhow::ensure!(
+        frame.len() >= 32 && frame.starts_with(b"NIA1"),
+        "Session not running"
+    );
+    let rows = NonZeroU16::new(u16::from_le_bytes([frame[12], frame[13]]))
+        .context("Invalid terminal size")?;
+    let cols = NonZeroU16::new(u16::from_le_bytes([frame[14], frame[15]]))
+        .context("Invalid terminal size")?;
+    anyhow::ensure!(
+        usize::from(rows.get()) * usize::from(cols.get()) <= 1_000_000,
+        "Invalid terminal size"
+    );
+    Ok((rows, cols))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn nia_find(
     p: *mut CoreHandle,
@@ -193,18 +262,14 @@ pub unsafe extern "C" fn nia_find(
     if let Backend::Embedded(core) = &handle.backend {
         return crate::nia_find(*core, session, request);
     }
-    let args =
-        (|| -> Result<Vec<Value>> { Ok(vec![session.rpc_argument()?, request.rpc_argument()?]) })();
-    match handle.request("nia_find", args) {
+    let result = (|| {
+        let session = crate::text_arg(session).map_err(anyhow::Error::msg)?;
+        let request = crate::text_arg(request).map_err(anyhow::Error::msg)?;
+        handle.find(session, request)
+    })();
+    match result {
         Ok(bytes) => crate::to_c(&String::from_utf8_lossy(&bytes)),
-        Err(error) => {
-            let message = if error.to_string().contains("Unknown session service method") {
-                "Terminal search requires the updated session service. Restart your Mac when you can close your running processes."
-            } else {
-                &handle.error
-            };
-            crate::json(&serde_json::json!({"error": message}))
-        }
+        Err(error) => crate::json(&serde_json::json!({"error": error.to_string()})),
     }
 }
 
@@ -354,7 +419,23 @@ pub unsafe extern "C" fn nia_screen_snapshot(
 
 int_bridge!(nia_set_session_color(name: *const c_char, color: *const c_char));
 
-int_bridge!(nia_set_scrollback_limit(lines: u32));
+#[no_mangle]
+pub unsafe extern "C" fn nia_set_scrollback_limit(p: *mut CoreHandle, lines: u32) -> c_int {
+    let Some(handle) = p.as_mut() else {
+        return -1;
+    };
+    if let Backend::Embedded(core) = &handle.backend {
+        return crate::nia_set_scrollback_limit(*core, lines);
+    }
+    let status = match handle.call("nia_set_scrollback_limit", vec![lines.into()]) {
+        Ok(bytes) => i32::from_le_bytes(bytes.try_into().unwrap_or((-1i32).to_le_bytes())),
+        Err(_) => -1,
+    };
+    if status == 0 {
+        handle.scrollback_lines = lines as usize;
+    }
+    status
+}
 
 int_bridge!(nia_jump_to_command(session: *const c_char, command_id: i64));
 

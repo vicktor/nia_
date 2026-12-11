@@ -950,16 +950,10 @@ pub unsafe extern "C" fn nia_find(
     let result = (|| -> Result<serde_json::Value, String> {
         let core = p.as_mut().ok_or("Terminal unavailable")?;
         let id = text_arg(session)?;
-        let request: Request =
-            serde_json::from_str(text_arg(request)?).map_err(|e| e.to_string())?;
+        let request = Request::parse(text_arg(request)?)?;
         if matches!(request, Request::Close) {
             core.find_tasks.remove(id);
             return Ok(serde_json::json!({"busy": false}));
-        }
-        if let Request::Start { query } | Request::Query { query } = &request {
-            if query.len() > 4096 {
-                return Err("Search text is too long".into());
-            }
         }
         if matches!(request, Request::Start { .. }) {
             let term = core.live.get(id).ok_or("Session not running")?;
@@ -971,14 +965,7 @@ pub unsafe extern "C" fn nia_find(
             .find_tasks
             .get_mut(id)
             .ok_or("Terminal search is closed")?;
-        let request = match request {
-            Request::Start { query } => Request::Query { query },
-            other => other,
-        };
-        if !matches!(request, Request::Poll) {
-            task.submit(request)?;
-        }
-        Ok(task.poll())
+        Ok(task.apply(request))
     })();
     match result {
         Ok(reply) => json(&reply),

@@ -19,6 +19,26 @@ int main(void) {
     void *second = nia_core_new();
     assert(second);
     assert(nia_open_session(second, "ffi") == 0);
+    // Snapshot allocation/free must preserve the NIA1 ABI across IPC.
+    size_t length = 0;
+    uint8_t *snapshot = nia_screen_snapshot(second, "ffi", 0, &length);
+    assert(snapshot && length > 4 && memcmp(snapshot, "NIA1", 4) == 0);
+    nia_snapshot_free(snapshot, length);
+    // The legacy search reads the saved stream instead of the service's grid.
+    assert(nia_flush_pending(second) == 0);
+    char *search = nia_find(second, "ffi", "{\"action\":\"start\",\"query\":\"FFI_READY\"}");
+    int searched = 0;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        assert(search && !strstr(search, "\"error\""));
+        searched = strstr(search, "\"highlights\"") != NULL && strstr(search, "\"total\":0") == NULL;
+        nia_string_free(search);
+        if (searched) break;
+        usleep(10000);
+        search = nia_find(second, "ffi", "{\"action\":\"poll\"}");
+    }
+    assert(searched);
+    nia_string_free(nia_find(second, "ffi", "{\"action\":\"close\"}"));
+    // The original shell must still accept commands and keep its memory.
     input = "test \"$NIA_FFI_MEMORY\" = survived && printf success > \"$NIA_FFI_RESULT\"\n";
     assert(nia_send(second, "ffi", (const uint8_t *)input, strlen(input)) == 0);
     int found = 0;
@@ -33,23 +53,6 @@ int main(void) {
         usleep(10000);
     }
     assert(found);
-    // Snapshot allocation/free must preserve the NIA1 ABI across IPC.
-    size_t length = 0;
-    uint8_t *snapshot = nia_screen_snapshot(second, "ffi", 0, &length);
-    assert(snapshot && length > 4 && memcmp(snapshot, "NIA1", 4) == 0);
-    nia_snapshot_free(snapshot, length);
-    char *search = nia_find(second, "ffi", "{\"action\":\"start\",\"query\":\"FFI_READY\"}");
-    int searched = 0;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        assert(search && !strstr(search, "\"error\""));
-        searched = strstr(search, "\"highlights\"") != NULL && strstr(search, "\"total\":0") == NULL;
-        nia_string_free(search);
-        if (searched) break;
-        usleep(10000);
-        search = nia_find(second, "ffi", "{\"action\":\"poll\"}");
-    }
-    assert(searched);
-    nia_string_free(nia_find(second, "ffi", "{\"action\":\"close\"}"));
     assert(nia_flush_pending(second) == 0);
     assert(nia_archive_session(second, "ffi") == 0);
     nia_core_free(second);

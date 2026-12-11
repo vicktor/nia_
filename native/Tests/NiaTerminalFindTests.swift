@@ -23,6 +23,9 @@ enum NiaL10n { static func string(_ key: String) -> String { key } }
             let query = payload["query"] as? String ?? ""
             calls.append((session, action, query))
             if action == "start" || action == "query" { pendingQuery = query }
+            if query == "unavailable" {
+                return "{\"error\":\"Unable to read saved terminal history\"}"
+            }
             if action == "poll" {
                 let result: [String: Any] = ["total": pendingQuery == "missing" ? 0 : 3,
                     "index": pendingQuery == "missing" ? 0 : 3,
@@ -61,6 +64,16 @@ enum NiaL10n { static func string(_ key: String) -> String { key } }
         let closedCount = calls.count
         wait()
         check(calls.count == closedCount && finder.result == nil, "Closing must cancel debounce and polling")
+        finder.query = "unavailable"
+        finder.open(session: "left", request: request)
+        wait()
+        check(finder.error != nil && !finder.busy, "A failed search must leave the field usable")
+        finder.query = "needle"
+        finder.search()
+        wait()
+        check(calls.last(where: { $0.0 == "left" && $0.1 == "start" })?.2 == "needle"
+              && finder.result?.total == 3 && finder.error == nil, "Editing after an error must restart the search")
+        finder.close()
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
                               styleMask: [.titled], backing: .buffered, defer: false)

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Find in a stable copy of retained VT history. Scanning and page construction
-//! run on a worker; no PTY input, disk replay, or live viewport mutation occurs.
+//! run on a worker. For a service that predates find, reconstruct the snapshot
+//! from its saved ANSI output without touching the live terminal.
 use crate::{encode_color, CellData, ScreenData};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::fs::OpenOptions;
+use std::io::{self, Read};
+use std::num::NonZeroU16;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc, Arc,
 };
 
@@ -19,6 +25,17 @@ pub(crate) enum Request {
     Scroll { lines: i32 },
     Poll,
     Close,
+}
+impl Request {
+    pub fn parse(json: &str) -> Result<Self, String> {
+        let request = serde_json::from_str(json).map_err(|error| error.to_string())?;
+        if let Self::Start { query } | Self::Query { query } = &request {
+            if query.len() > 4096 {
+                return Err("Search text is too long".into());
+            }
+        }
+        Ok(request)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -48,19 +65,77 @@ pub(crate) struct Reply {
 
 pub(crate) struct FindTask {
     commands: mpsc::Sender<(u64, Request)>,
-    replies: mpsc::Receiver<(u64, Reply)>,
+    replies: mpsc::Receiver<Result<(u64, Reply), String>>,
     revision: Arc<AtomicU64>,
+    closed: Arc<AtomicBool>,
     busy: bool,
 }
 impl FindTask {
     pub fn new(screen: vt100::Screen, session: String) -> std::io::Result<Self> {
+        Self::spawn(session, |_| Ok(screen))
+    }
+
+    pub fn from_log(
+        session: String,
+        path: PathBuf,
+        rows: NonZeroU16,
+        cols: NonZeroU16,
+        scrollback: usize,
+    ) -> io::Result<Self> {
+        Self::spawn(session, move |closed| {
+            let mut parser = vt100::Parser::new(rows, cols, scrollback);
+            let file = match OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+                .open(path)
+            {
+                Ok(file) => file,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    return Ok(parser.screen().clone());
+                }
+                Err(error) => return Err(error),
+            };
+            let metadata = file.metadata()?;
+            if !metadata.is_file() {
+                return Err(io::Error::other("Terminal history is not a regular file"));
+            }
+            // Stop at the initial length even if the PTY keeps appending.
+            let mut snapshot = file.take(metadata.len());
+            let mut chunk = [0; 64 * 1024];
+            while !closed.load(Ordering::Relaxed) {
+                let count = snapshot.read(&mut chunk)?;
+                if count == 0 {
+                    break;
+                }
+                parser.process(&chunk[..count]);
+            }
+            Ok(parser.screen().clone())
+        })
+    }
+
+    fn spawn(
+        session: String,
+        load: impl FnOnce(&AtomicBool) -> io::Result<vt100::Screen> + Send + 'static,
+    ) -> io::Result<Self> {
         let (commands, inbox) = mpsc::channel();
         let (outbox, replies) = mpsc::channel();
         let revision = Arc::new(AtomicU64::new(0));
         let cancel = revision.clone();
+        let closed = Arc::new(AtomicBool::new(false));
+        let worker_closed = closed.clone();
         std::thread::Builder::new()
             .name("nia-find".into())
             .spawn(move || {
+                let screen = match load(&worker_closed) {
+                    Ok(screen) => screen,
+                    Err(_) => {
+                        let _ = outbox.send(Err("Unable to read saved terminal history".into()));
+                        return;
+                    }
+                };
+                if worker_closed.load(Ordering::Relaxed) {
+                    return;
+                }
                 let mut document = Document::new(screen, session);
                 while let Ok((version, request)) = inbox.recv() {
                     if cancel.load(Ordering::Relaxed) != version {
@@ -88,7 +163,7 @@ impl FindTask {
                         _ => continue,
                     }
                     if cancel.load(Ordering::Relaxed) == version
-                        && outbox.send((version, document.page())).is_err()
+                        && outbox.send(Ok((version, document.page()))).is_err()
                     {
                         break;
                     }
@@ -98,6 +173,7 @@ impl FindTask {
             commands,
             replies,
             revision,
+            closed,
             busy: false,
         })
     }
@@ -112,14 +188,27 @@ impl FindTask {
         self.busy = true;
         Ok(())
     }
+    pub fn apply(&mut self, request: Request) -> serde_json::Value {
+        let request = match request {
+            Request::Poll => return self.poll(),
+            Request::Start { query } => Request::Query { query },
+            other => other,
+        };
+        // A load error can arrive before the first command is sent.
+        if self.submit(request).is_err() {
+            return self.poll();
+        }
+        self.poll()
+    }
     pub fn poll(&mut self) -> serde_json::Value {
         let version = self.revision.load(Ordering::Relaxed);
         loop {
             match self.replies.try_recv() {
-                Ok((id, reply)) if id == version => {
+                Ok(Ok((id, reply))) if id == version => {
                     self.busy = false;
                     return serde_json::to_value(reply).unwrap_or_default();
                 }
+                Ok(Err(error)) => return serde_json::json!({"error": error}),
                 Ok(_) => continue,
                 Err(mpsc::TryRecvError::Disconnected) => {
                     return serde_json::json!({"error": "Terminal search stopped"});
@@ -131,6 +220,7 @@ impl FindTask {
 }
 impl Drop for FindTask {
     fn drop(&mut self) {
+        self.closed.store(true, Ordering::Relaxed);
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 }

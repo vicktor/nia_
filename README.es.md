@@ -99,7 +99,7 @@ Los nuevos atajos con flechas envían las secuencias habituales Meta+B/Meta+F y 
 
 La búsqueda resalta las coincidencias visibles en amarillo y la seleccionada en naranja, con un contador **posición / total**. Busca texto literal sin distinguir mayúsculas y minúsculas, incluidas palabras partidas por el ancho del terminal y celdas Unicode. Conserva los colores y formatos. Abarca la pantalla actual y el scrollback retenido (las 1.000–100.000 filas configuradas), no el registro completo del disco. El recorrido se realiza en un trabajador cancelable y espera brevemente al escribir. Los resultados usan una captura estable para que la salida nueva no mueva la coincidencia que estás leyendo. El botón de actualizar incluye la salida reciente; cambiar el tamaño actualiza la captura con las nuevas dimensiones. Cada ventana busca en su panel activo. Cerrar el buscador o escribir en el terminal devuelve su vista normal sin ejecutar ningún comando.
 
-Al actualizar desde un servicio de sesiones anterior a esta búsqueda, los procesos existentes siguen ejecutándose. La barra indica que el servicio necesita actualizarse; reinicia el Mac cuando puedas terminar esos procesos. Reabrir únicamente la aplicación mantiene el servicio anterior vivo deliberadamente.
+Si tras actualizar sigue activo un servicio anterior, el buscador reconstruye la salida ANSI guardada al tamaño actual del terminal y busca en el scrollback configurado. Los procesos siguen ejecutándose. La salida más reciente puede tardar un momento en guardarse y las líneas pueden repartirse de otra forma si cambió el ancho. Usa el botón de actualizar para incluir la salida que se haya guardado desde entonces.
 
 ## Enlaces inteligentes (inspirados en iTerm2, sin añadir peso)
 
