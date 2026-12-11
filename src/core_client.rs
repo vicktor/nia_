@@ -93,6 +93,11 @@ pub unsafe extern "C" fn nia_release_session(p: *mut CoreHandle, name: *const c_
         return -1;
     };
     if matches!(handle.backend, Backend::Embedded(_)) {
+        if let Backend::Embedded(core) = &handle.backend {
+            if let Ok(name) = crate::text_arg(name) {
+                (**core).find_tasks.remove(name);
+            }
+        }
         return 0;
     }
     let Ok(name) = crate::text_arg(name) else {
@@ -176,6 +181,32 @@ text_bridge!(nia_take_exit_requests());
 int_bridge!(nia_confirm_exit(name: *const c_char));
 
 text_bridge!(nia_command_marks(session: *const c_char));
+#[no_mangle]
+pub unsafe extern "C" fn nia_find(
+    p: *mut CoreHandle,
+    session: *const c_char,
+    request: *const c_char,
+) -> *mut c_char {
+    let Some(handle) = p.as_mut() else {
+        return crate::to_c("null");
+    };
+    if let Backend::Embedded(core) = &handle.backend {
+        return crate::nia_find(*core, session, request);
+    }
+    let args =
+        (|| -> Result<Vec<Value>> { Ok(vec![session.rpc_argument()?, request.rpc_argument()?]) })();
+    match handle.request("nia_find", args) {
+        Ok(bytes) => crate::to_c(&String::from_utf8_lossy(&bytes)),
+        Err(error) => {
+            let message = if error.to_string().contains("Unknown session service method") {
+                "Terminal search requires the updated session service. Restart your Mac when you can close your running processes."
+            } else {
+                &handle.error
+            };
+            crate::json(&serde_json::json!({"error": message}))
+        }
+    }
+}
 
 text_bridge!(nia_sessions());
 
@@ -337,6 +368,12 @@ pub(crate) unsafe fn dispatch_local(
     args: &[Value],
 ) -> Result<Vec<u8>> {
     match method {
+        "nia_find" => {
+            let session = c_arg(args, 0)?;
+            let request = c_arg(args, 1)?;
+            let result = crate::nia_find(core, session.as_ptr(), request.as_ptr());
+            Ok(CString::from_raw(result).into_bytes())
+        }
         "nia_reload_sessions" => {
             let result = crate::nia_reload_sessions(core);
             Ok(result.to_le_bytes().to_vec())

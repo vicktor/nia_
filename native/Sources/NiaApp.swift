@@ -200,6 +200,9 @@ private extension FocusedValues {
     @Published var aiRequest: NiaAIQuery?
     @Published var pendingExitSession: String?
     @Published var timelineTarget: NiaTimelineTarget?
+    @Published private(set) var findEpoch: UInt64 = 0
+    private(set) var findTarget: String?
+    private(set) var findAction = "open"
     private var pendingAIRequests: [NiaAIQuery] = []
     @Published var sidebarVisibility: NavigationSplitViewVisibility = .all
     private var screenGenerationBySession: [String: UInt64] = [:]
@@ -528,6 +531,18 @@ private extension FocusedValues {
         guard report(id.withCString({ nia_scroll_at(handle, $0, Int32(clamping: lines), UInt16(clamping: row), UInt16(clamping: column)) })) else { return }
         refreshScreen(for: id)
     }
+    func showFind(_ action: String = "open") {
+        guard let id = splitMode != "off" && activePane == 1 ? secondary : selected else { return }
+        findTarget = id
+        findAction = action
+        findEpoch &+= 1
+    }
+    func terminalFind(session: String, request: String) -> String {
+        guard let handle else { return "null" }
+        return session.withCString { id in
+            request.withCString { resultString(nia_find(handle, id, $0)) }
+        }
+    }
     func resize(rows: Int, columns: Int, session id: String) -> Bool {
         guard let handle else { return false }
         let r = min(Int(UInt16.max), max(1, rows)), c = min(Int(UInt16.max), max(1, columns))
@@ -676,6 +691,17 @@ private struct NiaWindowRoot: View {
                 }
             }
             SidebarCommands()
+            CommandGroup(after: .textEditing) {
+                Button(NiaL10n.string("Buscar en el terminal")) { focusedModel?.showFind() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .disabled(focusedModel?.selected == nil)
+                Button(NiaL10n.string("Coincidencia siguiente")) { focusedModel?.showFind("next") }
+                    .keyboardShortcut("g", modifiers: .command)
+                    .disabled(focusedModel?.selected == nil)
+                Button(NiaL10n.string("Coincidencia anterior")) { focusedModel?.showFind("previous") }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                    .disabled(focusedModel?.selected == nil)
+            }
             CommandGroup(after: .newItem) {
                 Button(NiaL10n.string("Historial de comandos")) {
                     focusedModel?.showTimeline()
@@ -727,6 +753,7 @@ struct MainWindow: View {
     @State private var dropAfter = false
     @State private var copiedSession: String?
     @State private var copyFeedbackID = UUID()
+    @StateObject private var finder = NiaTerminalFinder()
     @FocusState private var addingSession: Bool
 
     var body: some View {
@@ -999,6 +1026,18 @@ struct MainWindow: View {
             })
         }
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+        .onChange(of: model.findEpoch) { _, _ in
+            guard let session = model.findTarget else { return }
+            if model.findAction == "open" || finder.sessionID != session {
+                finder.open(session: session, request: model.terminalFind)
+            } else {
+                finder.navigate(backwards: model.findAction == "previous")
+            }
+        }
+        .onChange(of: model.selected) { _, _ in closeHiddenFind() }
+        .onChange(of: model.secondary) { _, _ in closeHiddenFind() }
+        .onChange(of: model.splitMode) { _, _ in closeHiddenFind() }
+        .onDisappear { finder.close() }
         .task(id: copyFeedbackID) {
             guard copiedSession != nil else { return }
             let feedbackID = copyFeedbackID
@@ -1027,22 +1066,45 @@ struct MainWindow: View {
                 .frame(height: 24)
                 .background(.bar)
             }
+            if finder.sessionID == session {
+                NiaTerminalFindBar(finder: finder, onClose: { closeFind(session) }, onFocus: {
+                    // Search owns the field editor, not the terminal responder.
+                    // Updating focusSession here could replay an old focusEpoch.
+                    if model.activePane != index { model.activePane = index }
+                })
+            }
             TerminalPanel(sessionID: session,
                 workingDirectory: model.sessions.first(where: { $0.id == session && $0.remote_host == nil })?.cwd,
-                frame: model.screen(for: session), revision: model.revision(for: session),
+                frame: finder.sessionID == session ? finder.result?.screen ?? model.screen(for: session) : model.screen(for: session),
+                revision: finder.sessionID == session && finder.result?.screen != nil ? finder.revision : model.revision(for: session),
                 cursorBlink: cursorBlink, cursorShape: cursorShape, opacity: terminalOpacity,
                 fontName: terminalFontName, fontSize: terminalFontSize,
                 focusEpoch: model.focusSession == session ? model.focusEpoch : 0,
                 onFocus: { model.paneFocused(index, session: session) },
-                onInput: { model.send($0, to: session) },
-                onResize: { r,c in model.resize(rows:r, columns:c, session:session) },
-                onScroll: { model.scroll(lines:$0, row:$1, column:$2, session:session) },
+                onInput: {
+                    if finder.sessionID == session { finder.close() }
+                    model.send($0, to: session)
+                },
+                onResize: { r,c in
+                    let changed = finder.sessionID == session && finder.result?.screen.map {
+                        Int($0.rows) != r || Int($0.cols) != c
+                    } == true
+                    let resized = model.resize(rows:r, columns:c, session:session)
+                    if changed && resized { finder.search(refresh: true) }
+                    return resized
+                },
+                onScroll: {
+                    if finder.sessionID == session && finder.result?.screen != nil { finder.scroll($0) }
+                    else { model.scroll(lines:$0, row:$1, column:$2, session:session) }
+                },
                 onCopy: {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
                         copiedSession = session
                         copyFeedbackID = UUID()
                     }
-                })
+                }, searchPresentation: finder.sessionID == session && finder.result?.screen != nil,
+                findHighlights: finder.sessionID == session ? finder.result?.highlights ?? [] : [],
+                onFindClose: finder.sessionID == session ? { closeFind(session) } : nil)
                 .frame(minWidth: 180, maxWidth: .infinity, minHeight: 100, maxHeight: .infinity)
                 .overlay(alignment: .top) {
                     if copiedSession == session {
@@ -1065,6 +1127,16 @@ struct MainWindow: View {
         editedTitle = item.display_name
         editingSession = item.id
         DispatchQueue.main.async { editingTitleFocused = true }
+    }
+    private func closeFind(_ session: String) {
+        finder.close()
+        model.requestFocus(session)
+    }
+    private func closeHiddenFind() {
+        guard let session = finder.sessionID else { return }
+        if session != model.selected && (model.splitMode == "off" || session != model.secondary) {
+            finder.close()
+        }
     }
 
     private func cancelRename() {

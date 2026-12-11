@@ -267,7 +267,14 @@ pub fn run() -> Result<()> {
             maintenance = Instant::now();
         }
         match rx.recv_timeout(Duration::from_millis(8)) {
-            Ok(Event::Disconnected(id)) => owners.retain(|_, owner| *owner != id),
+            Ok(Event::Disconnected(id)) => owners.retain(|session, owner| {
+                if *owner == id {
+                    unsafe {
+                        (*core).find_tasks.remove(session);
+                    }
+                }
+                *owner != id
+            }),
             Ok(Event::Call(id, request, send)) => {
                 if request.method == "nia_maintain" {
                     if let Some(error) = background_error.take() {
@@ -324,6 +331,7 @@ fn dispatch(
             | "nia_reconnect_remote_session"
             | "nia_confirm_exit"
             | "nia_jump_to_command"
+            | "nia_find"
     );
     let session = request
         .args
@@ -335,11 +343,31 @@ fn dispatch(
     if request.method == "nia_release_session" {
         if owners.get(&session) == Some(&client) {
             owners.remove(&session);
+            unsafe {
+                (*core).find_tasks.remove(&session);
+            }
         }
         return Ok(reply(0i32.to_le_bytes().to_vec(), ""));
     }
+    // SwiftUI can remove the find bar after its tab has already been released.
+    // A stale close must neither reclaim that session nor cancel a new owner's
+    // search. All other find actions require the existing terminal ownership.
+    if request.method == "nia_find" && owners.get(&session) != Some(&client) {
+        let close = request
+            .args
+            .get(1)
+            .and_then(|v| v.as_str())
+            .and_then(|s| serde_json::from_str::<crate::terminal_find::Request>(s).ok())
+            .is_some_and(|r| matches!(r, crate::terminal_find::Request::Close));
+        if close {
+            return Ok(reply(br#"{"busy":false}"#.to_vec(), ""));
+        }
+    }
     if guarded && owners.get(&session).is_some_and(|owner| *owner != client) {
         bail!("This session is in use by another nia_ instance");
+    }
+    if request.method == "nia_find" && !owners.contains_key(&session) {
+        bail!("Open this session before searching its terminal history");
     }
     unsafe {
         (*core).last_error.clear();
@@ -379,7 +407,7 @@ fn dispatch(
     if guarded && error.is_empty() {
         if request.method == "nia_archive_session" || request.method == "nia_dismiss_session" {
             owners.remove(&session);
-        } else {
+        } else if request.method != "nia_find" {
             owners.insert(session, client);
         }
     }

@@ -143,6 +143,19 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
     var onResize: ((Int, Int) -> Bool)?
     var onScroll: ((Int, Int, Int) -> Void)?
     var onCopy: (() -> Void)?
+    var onFindClose: (() -> Void)?
+    var searchPresentation = false {
+        didSet {
+            if searchPresentation != oldValue {
+                currentRevision = nil
+                selectionStart = nil
+                selectionEnd = nil
+            }
+        }
+    }
+    var findHighlights: [NiaFindHighlight] = [] {
+        didSet { if findHighlights != oldValue { needsDisplay = true } }
+    }
     // Files dropped from Finder are inserted as shell-quoted paths, never executed.
     private var hoveringFileDrop = false
     var onFocus: (() -> Void)?
@@ -441,6 +454,17 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
         let scale: Float = Float(window?.backingScaleFactor ?? 2)
         let cw = Float(cellWidth), ch = Float(cellHeight)
         if let f = terminalFrame {
+            // Build once per frame, rather than scan every match for every cell.
+            var found: [Int: Bool] = [:]
+            for span in findHighlights where span.row >= 0 && span.row < f.cells.count {
+                let start = max(0, span.start), end = min(Int(f.cols), span.end)
+                if start < end {
+                    for column in start..<end {
+                        let key = span.row * Int(f.cols) + column
+                        found[key] = (found[key] ?? false) || span.current
+                    }
+                }
+            }
             for (r,line) in f.cells.enumerated() {
                 for (c,cell) in line.enumerated() {
                     let x = Float(c)*cw, y = Float(r)*ch
@@ -456,8 +480,13 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
                         // Only draw these two quads on the hovered text cells.
                         front = dark ? SIMD4(0.49,0.73,1.0,1.0) : SIMD4(0.10,0.37,0.83,1.0)
                     }
+                    let match = found[r * Int(f.cols) + c]
+                    if let current = match {
+                        back = current ? SIMD4(1.0,0.59,0.12,1) : SIMD4(0.93,0.82,0.30,1)
+                        front = SIMD4(0.10,0.10,0.10,1)
+                    }
                     if selectionContains(r,c) { back = SIMD4(0.31,0.49,0.76,1) }
-                    if cell.bg != -1 || cell.flags & 16 != 0 || selectionContains(r,c) {
+                    if cell.bg != -1 || cell.flags & 16 != 0 || selectionContains(r,c) || match != nil {
                         quad(&bg,x:x,y:y,w:cw,h:ch,uv:nil,color:back)
                     }
                     if !cell.continuation && !cell.t.isEmpty && cell.t != " " {
@@ -948,6 +977,7 @@ final class NiaMetalView: MTKView, MTKViewDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, let onFindClose { onFindClose(); return }
         if handleEditingShortcut(with: event) { return }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) {
@@ -1011,6 +1041,9 @@ struct TerminalPanel: NSViewRepresentable {
     let onResize: (Int,Int) -> Bool
     let onScroll: (Int, Int, Int) -> Void
     let onCopy: () -> Void
+    var searchPresentation = false
+    var findHighlights: [NiaFindHighlight] = []
+    var onFindClose: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NiaMetalView {
         let view = NiaMetalView(frame: .zero)
@@ -1019,6 +1052,7 @@ struct TerminalPanel: NSViewRepresentable {
         view.onScroll = onScroll
         view.onFocus = onFocus
         view.onCopy = onCopy
+        view.onFindClose = onFindClose
         view.activeSessionID = sessionID
         view.workingDirectory = workingDirectory
         view.updateFocusRequest(focusEpoch)
@@ -1030,6 +1064,9 @@ struct TerminalPanel: NSViewRepresentable {
         view.onScroll = onScroll
         view.onFocus = onFocus
         view.onCopy = onCopy
+        view.onFindClose = onFindClose
+        view.searchPresentation = searchPresentation
+        view.findHighlights = findHighlights
         view.activeSessionID = sessionID
         view.workingDirectory = workingDirectory
         // Apply only this pane's current request, synchronously when attached.

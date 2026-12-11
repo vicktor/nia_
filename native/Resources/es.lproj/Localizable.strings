@@ -389,3 +389,21 @@
 "Esperando respuesta" = "Esperando respuesta";
 "Tarea terminada" = "Tarea terminada";
 "Error en la tarea" = "Error en la tarea";
+
+/* Terminal find */
+"Open this session before searching its terminal history" = "Abre esta sesión antes de buscar en su historial";
+"Buscar en el terminal" = "Buscar en el terminal";
+"Coincidencia siguiente" = "Coincidencia siguiente";
+"Coincidencia anterior" = "Coincidencia anterior";
+"Buscando…" = "Buscando…";
+"%d de %d" = "%d de %d";
+"Coincidencia %d de %d" = "Coincidencia %d de %d";
+"Actualizar búsqueda con la salida reciente" = "Actualizar búsqueda con la salida reciente";
+"Coincidencia anterior (⇧↩ o ⇧⌘G)" = "Coincidencia anterior (⇧↩ o ⇧⌘G)";
+"Coincidencia siguiente (↩ o ⌘G)" = "Coincidencia siguiente (↩ o ⌘G)";
+"Cerrar búsqueda (Esc)" = "Cerrar búsqueda (Esc)";
+"No se pudo buscar en el terminal" = "No se pudo buscar en el terminal";
+"Terminal search stopped" = "Se ha detenido la búsqueda del terminal";
+"Search text is too long" = "El texto de búsqueda es demasiado largo";
+"Terminal search is closed" = "La búsqueda del terminal está cerrada";
+"Terminal search requires the updated session service. Restart your Mac when you can close your running processes." = "La búsqueda necesita el servicio de sesiones actualizado. Reinicia el Mac cuando puedas terminar tus procesos en marcha.";

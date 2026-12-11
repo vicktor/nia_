@@ -16,6 +16,8 @@ char *nia_sync_request(const char *request);
 int32_t nia_reload_sessions(void *core);
 int32_t nia_rename_session(void *core, const char *session_id, const char *new_title);
 char *nia_command_marks(void *core, const char *session);
+// Cancellable retained-history search. JSON start/query/next/previous/scroll/poll/close.
+char *nia_find(void *core, const char *session, const char *request);
 char *nia_take_ai_queries(void *core);
 char *nia_take_exit_requests(void *core);
 int32_t nia_confirm_exit(void *core, const char *name);

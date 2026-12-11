@@ -12,6 +12,7 @@ mod sync_store;
 mod core_client;
 mod program_protocol;
 mod session_service;
+mod terminal_find;
 pub use session_service::run as run_session_service;
 
 use std::{collections::HashMap, ffi::{CStr, CString, c_char}, os::raw::c_int, ptr};
@@ -81,6 +82,7 @@ pub struct NiaCore {
     last_error: String,
     scrollback_lines: usize,
     disk_scroll: HashMap<String, DiskScroll>,
+    find_tasks: HashMap<String, terminal_find::FindTask>,
     ai_queries: Vec<AIQuery>,
     exit_requests: Vec<String>,
 }
@@ -402,6 +404,7 @@ impl NiaCore {
             }
             self.live.remove(id);
             self.disk_scroll.remove(id);
+            self.find_tasks.remove(id);
             self.invalidate_screen(id);
             self.exit_requests.retain(|pending| pending != id);
         }
@@ -494,6 +497,7 @@ pub extern "C" fn nia_core_new() -> *mut NiaCore {
             last_error: String::new(),
             scrollback_lines: 10000,
             disk_scroll: HashMap::new(),
+            find_tasks: HashMap::new(),
             ai_queries: Vec::new(),
             exit_requests: Vec::new(),
         })),
@@ -828,7 +832,10 @@ pub unsafe extern "C" fn nia_dismiss_session(p: *mut NiaCore, name: *const c_cha
         Err(error) => return core.set_error(error),
     };
     match core.store.dismiss_session(id) {
-        Ok(()) => 0,
+        Ok(()) => {
+            core.find_tasks.remove(id);
+            0
+        }
         Err(error) => core.set_error(error),
     }
 }
@@ -856,6 +863,7 @@ pub unsafe extern "C" fn nia_archive_session(p: *mut NiaCore, name: *const c_cha
     }
     core.live.remove(id);
     core.disk_scroll.remove(id);
+    core.find_tasks.remove(id);
     core.invalidate_screen(id);
     0
 }
@@ -930,6 +938,52 @@ pub unsafe extern "C" fn nia_resize(p: *mut NiaCore, name: *const c_char, rows: 
 }
 pub unsafe extern "C" fn nia_poll(p: *mut NiaCore) {
     if !p.is_null() { (*p).refresh(); }
+}
+/// Async search protocol. Each session has a cancellable worker, and
+/// search pages never replace or resize the running terminal's VT state.
+pub unsafe extern "C" fn nia_find(
+    p: *mut NiaCore,
+    session: *const c_char,
+    request: *const c_char,
+) -> *mut c_char {
+    use terminal_find::{FindTask, Request};
+    let result = (|| -> Result<serde_json::Value, String> {
+        let core = p.as_mut().ok_or("Terminal unavailable")?;
+        let id = text_arg(session)?;
+        let request: Request =
+            serde_json::from_str(text_arg(request)?).map_err(|e| e.to_string())?;
+        if matches!(request, Request::Close) {
+            core.find_tasks.remove(id);
+            return Ok(serde_json::json!({"busy": false}));
+        }
+        if let Request::Start { query } | Request::Query { query } = &request {
+            if query.len() > 4096 {
+                return Err("Search text is too long".into());
+            }
+        }
+        if matches!(request, Request::Start { .. }) {
+            let term = core.live.get(id).ok_or("Session not running")?;
+            let task = FindTask::new(term.parser.screen().clone(), id.to_owned())
+                .map_err(|e| e.to_string())?;
+            core.find_tasks.insert(id.to_owned(), task);
+        }
+        let task = core
+            .find_tasks
+            .get_mut(id)
+            .ok_or("Terminal search is closed")?;
+        let request = match request {
+            Request::Start { query } => Request::Query { query },
+            other => other,
+        };
+        if !matches!(request, Request::Poll) {
+            task.submit(request)?;
+        }
+        Ok(task.poll())
+    })();
+    match result {
+        Ok(reply) => json(&reply),
+        Err(error) => json(&serde_json::json!({"error": error})),
+    }
 }
 /// Once-per-process metadata maintenance, independent of the frame cadence.
 pub unsafe extern "C" fn nia_maintain(p: *mut NiaCore) -> c_int {
@@ -1346,6 +1400,7 @@ mod command_navigation_tests {
                     last_error: String::new(),
                     scrollback_lines: 100,
                     disk_scroll: HashMap::new(),
+                    find_tasks: HashMap::new(),
                     ai_queries: Vec::new(),
                     exit_requests: Vec::new(),
                 },

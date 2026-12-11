@@ -389,3 +389,21 @@
 "Esperando respuesta" = "Waiting for input";
 "Tarea terminada" = "Task completed";
 "Error en la tarea" = "Task error";
+
+/* Terminal find */
+"Open this session before searching its terminal history" = "Open this session before searching its terminal history";
+"Buscar en el terminal" = "Find in Terminal";
+"Coincidencia siguiente" = "Next Match";
+"Coincidencia anterior" = "Previous Match";
+"Buscando…" = "Searching…";
+"%d de %d" = "%d of %d";
+"Coincidencia %d de %d" = "Match %d of %d";
+"Actualizar búsqueda con la salida reciente" = "Refresh search with recent output";
+"Coincidencia anterior (⇧↩ o ⇧⌘G)" = "Previous match (⇧↩ or ⇧⌘G)";
+"Coincidencia siguiente (↩ o ⌘G)" = "Next match (↩ or ⌘G)";
+"Cerrar búsqueda (Esc)" = "Close search (Esc)";
+"No se pudo buscar en el terminal" = "Could not search the terminal";
+"Terminal search stopped" = "Terminal search stopped";
+"Search text is too long" = "Search text is too long";
+"Terminal search is closed" = "Terminal search is closed";
+"Terminal search requires the updated session service. Restart your Mac when you can close your running processes." = "Terminal search requires the updated session service. Restart your Mac when you can close your running processes.";

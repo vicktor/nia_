@@ -1,22 +1,39 @@
 # nia_ — Estado de la beta / Beta status
 
-Revisión: **24 de noviembre de 2026**, nia_ **v0.8.0 beta**. Este inventario describe el código incluido en `main`, su validación y las funciones pendientes. La aplicación se compila y ejecuta en macOS; no todas las funciones tienen validación física entre dos ordenadores.
+Versión actual: nia_ **v0.8.19 beta**. Este inventario describe el código incluido en `main`, su validación y las funciones pendientes. La aplicación se compila y ejecuta en macOS; no todas las funciones tienen validación física entre dos ordenadores.
 
-## Desarrollo — 4 de diciembre de 2026 / Development — December 4, 2026
+## Release de prueba — 11 de diciembre de 2026 / Test release — December 11, 2026
 
-Incluido en la release de prueba **v0.8.18**: servicio local
-persistente con propietario único entre instancias; estados OSC 7501 y recuperación
-local autenticada OSC 7577 para agentes con ID explícito. Pruebas aisladas con dos
-PTY y el puente C; libghostty-vt 1.0.2 evaluado, sin cambiar el motor publicado.
-Siguen pendientes la aceptación visual con `agy` y la integración completa del
-nuevo motor. No se han migrado ni cerrado sesiones de la app instalada.
+**v0.8.19** añade búsqueda del historial retenido con **⌘F**, resaltado de
+coincidencias, contador y navegación circular mediante ↩/⇧↩ y ⌘G/⇧⌘G.
+El recorrido cancelable trabaja en segundo plano sobre una captura de las celdas
+VT, conservando colores, Unicode y palabras partidas por el ancho del terminal.
+El botón de actualizar incorpora la salida reciente. La búsqueda respeta el
+límite de scrollback; no recorre el registro completo del disco. Pruebas Rust,
+AppKit, PTY y puente C cubren la búsqueda y el aislamiento entre sesiones.
+Si sigue activo un servicio anterior, hay que reiniciarlo para disponer de la
+búsqueda; cerrar solo la ventana no termina ese servicio. La app muestra una
+indicación y conserva los procesos existentes.
+
+Se mantienen el servicio local persistente, el propietario único entre
+instancias, los estados OSC 7501 y la recuperación local autenticada OSC 7577.
+libghostty-vt 1.0.2 sigue evaluado, sin cambiar el motor publicado. Siguen
+pendientes la aceptación visual con `agy` y la integración completa del nuevo motor.
 [Detalles y comprobación](docs/session-service.md) · [Evaluación del motor](experiments/ghostty-vt/README.md).
 
-Included in test release **v0.8.18**: persistent local session service,
-cross-instance writer ownership, OSC 7501 status and authenticated local OSC 7577
-agent resume with explicit IDs. Isolated two-PTY and C bridge tests cover the new
-behavior. The libghostty-vt evaluation does not change the shipping parser. Live
-`agy` visual acceptance and full backend integration remain pending.
+**v0.8.19** adds **⌘F** search across retained terminal history, highlighted
+matches, an index/total counter and wraparound navigation with ↩/⇧↩ and ⌘G/⇧⌘G.
+A cancellable worker scans a stable VT snapshot, preserving colors, Unicode and
+soft-wrapped words. Refresh includes recent output. Search respects the configured
+scrollback limit and does not scan the full disk log. Rust, AppKit, PTY and C bridge
+tests cover search and session isolation. An older running session service must
+be restarted to enable search; merely closing the window keeps it alive. The app
+explains this without terminating existing processes.
+
+Persistent sessions, cross-instance ownership, OSC 7501 status and authenticated
+local OSC 7577 resume remain included. The libghostty-vt evaluation does not change
+the shipping parser. Live `agy` visual acceptance and full backend integration
+remain pending.
 
 ## Español
 

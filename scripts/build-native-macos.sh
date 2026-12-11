@@ -72,7 +72,7 @@ install_name_tool -id '@rpath/libnia_core.dylib' "$APP/Contents/Frameworks/libni
 swiftc -O -parse-as-library \
     -target "$(uname -m)-apple-macosx14.0" \
     -import-objc-header native/include/NiaBridge.h \
-    native/Sources/NiaApp.swift native/Sources/NiaScreenDecoder.swift native/Sources/NiaTerminalGeometry.swift native/Sources/NiaTerminalCursor.swift native/Sources/NiaTerminalView.swift native/Sources/NiaAI.swift native/Sources/NiaAIExecutionPolicy.swift native/Sources/NiaInternalAI.swift \
+    native/Sources/NiaApp.swift native/Sources/NiaScreenDecoder.swift native/Sources/NiaTerminalFind.swift native/Sources/NiaTerminalGeometry.swift native/Sources/NiaTerminalCursor.swift native/Sources/NiaTerminalView.swift native/Sources/NiaAI.swift native/Sources/NiaAIExecutionPolicy.swift native/Sources/NiaInternalAI.swift \
     native/Sources/NiaUpdateModels.swift native/Sources/NiaUpdateInstallation.swift native/Sources/NiaUpdateService.swift native/Sources/NiaUpdater.swift \
     native/Sources/NiaGitHubCLI.swift \
     native/Sources/NiaWindowPlacement.swift \
@@ -118,7 +118,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>nia</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>nia_.icns</string>
-  <key>CFBundleShortVersionString</key><string>0.8.18</string>
+  <key>CFBundleShortVersionString</key><string>0.8.19</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>

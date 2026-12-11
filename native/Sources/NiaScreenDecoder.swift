@@ -21,6 +21,13 @@ struct ScreenSnapshot: Decodable, Equatable {
     let scrollback_offset: Int
 }
 
+struct NiaFindHighlight: Decodable, Equatable {
+    let row: Int
+    let start: Int
+    let end: Int
+    let current: Bool
+}
+
 struct NiaDecodedScreenSnapshot {
     let revision: UInt64
     let snapshot: ScreenSnapshot

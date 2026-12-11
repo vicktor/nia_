@@ -71,6 +71,14 @@ enum NiaL10n {
         }
         check(input.isEmpty, "Unhandled shortcuts must send no terminal input")
 
+        var closedFind = false
+        left.onFindClose = { closedFind = true }
+        left.keyDown(with: key(53, []))
+        check(closedFind && input.isEmpty, "Escape closes find without reaching the shell")
+        left.onFindClose = nil
+        check(!left.performKeyEquivalent(with: key(3, .command, text: "f")), "Find must reach the native app menu")
+        check(!left.performKeyEquivalent(with: key(5, .command, text: "g")), "Find next must reach the native app menu")
+
         left.keyDown(with: key(53, []))
         left.keyDown(with: key(123, .option))
         check(input == [27, 27, 98], "A pending Escape must precede the word shortcut")

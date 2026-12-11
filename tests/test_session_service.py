@@ -134,6 +134,69 @@ class SessionServiceTests(unittest.TestCase):
         self.assertEqual(client.call("nia_create_session", name), b"\0" * 4)
         self.wait(lambda: "TEST>" in client.text(name))
 
+    def test_find_counts_styles_navigation_isolation_and_live_output(self):
+        client = self.client()
+        self.create(client, "find-left")
+        self.create(client, "find-right")
+        client.send("find-left", "stty -echo\n")
+        client.send("find-right", "stty -echo\n")
+        time.sleep(0.1)
+        client.send("find-left", "printf '\\033[31mneedle needle\\033[0m\\n'; i=0; while [ $i -lt 100 ]; do echo filler; i=$((i+1)); done; printf 'last NEEDLE\\n'\n")
+        self.wait(lambda: "last NEEDLE" in client.text("find-left"))
+
+        ready = {}
+        def find(session, action, **args):
+            value = json.loads(client.call("nia_find", session, json.dumps(dict(action=action, **args))))
+            if action != "poll" and "screen" in value:
+                ready[session] = value
+            return value
+
+        def completed(session):
+            value = ready.pop(session, None) or find(session, "poll")
+            self.assertNotIn("error", value)
+            return value if "screen" in value else None
+
+        before = client.screen("find-left")
+        find("find-left", "start", query="NeEdLe")
+        result = self.wait(lambda: completed("find-left"))
+        self.assertEqual((result["total"], result["index"]), (3, 3))
+        self.assertEqual(client.screen("find-left"), before, "find cannot move the live viewport")
+        find("find-left", "next")
+        first = self.wait(lambda: completed("find-left"))
+        self.assertEqual(first["index"], 1)
+        current = next(span for span in first["highlights"] if span["current"])
+        self.assertEqual(first["screen"]["cells"][current["row"]][current["start"]]["fg"], 1)
+        find("find-left", "previous")
+        self.assertEqual(self.wait(lambda: completed("find-left"))["index"], 3)
+        find("find-right", "start", query="needle")
+        self.assertEqual(self.wait(lambda: completed("find-right"))["total"], 0)
+        stranger = self.client()
+        with self.assertRaisesRegex(RuntimeError, "another nia_ instance"):
+            stranger.call("nia_find", "find-left", '{"action":"start","query":"needle"}')
+        client.send("find-left", "printf 'new needle\\n'\n")
+        self.wait(lambda: "new needle" in client.text("find-left"))
+        find("find-left", "query", query="needle")
+        self.assertEqual(self.wait(lambda: completed("find-left"))["total"], 3, "search snapshot stays stable")
+        find("find-left", "start", query="needle")
+        self.assertEqual(self.wait(lambda: completed("find-left"))["total"], 4, "refresh includes new output")
+        find("find-left", "close")
+        self.assertIn("error", find("find-left", "poll"))
+        self.assertIn("new needle", client.text("find-left"))
+        client.call("nia_release_session", "find-right")
+        find("find-right", "close")
+        with self.assertRaisesRegex(RuntimeError, "Open this session"):
+            find("find-right", "poll")
+        stranger.call("nia_open_session", "find-right")
+        initial = json.loads(stranger.call("nia_find", "find-right", '{"action":"start","query":"needle"}'))
+        find("find-right", "close")  # delayed close cannot cancel the new owner's search
+        def stranger_ready():
+            value = json.loads(stranger.call("nia_find", "find-right", '{"action":"poll"}'))
+            self.assertNotIn("error", value)
+            if "screen" in initial:
+                return initial
+            return value if "screen" in value else None
+        self.assertEqual(self.wait(stranger_ready)["total"], 0)
+
     def test_two_terminals_keep_pid_memory_output_and_styles_across_client_restart(self):
         first = self.client()
         pids = {}

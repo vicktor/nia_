@@ -91,8 +91,15 @@ Cuando un panel de terminal tiene el foco del teclado:
 | ⌥← / ⌥→ | Retroceder / avanzar una palabra |
 | ⌘← / ⌘→ | Ir al principio / final de la línea |
 | Ctrl+A / Ctrl+E | Alternativas para ir al principio / final de la línea |
+| ⌘F | Buscar en el historial retenido del terminal activo |
+| ↩ / ⇧↩ en el buscador; ⌘G / ⇧⌘G | Coincidencia siguiente / anterior, volviendo al inicio o al final |
+| Esc durante la búsqueda | Cerrar el buscador y devolver el foco al terminal |
 
 Los nuevos atajos con flechas envían las secuencias habituales Meta+B/Meta+F y Ctrl+A/Ctrl+E a la terminal activa sin ejecutar el comando. Funcionan con los atajos Emacs habituales de Zsh y Bash; las aplicaciones interactivas, las shells remotas y los modos Vi o personalizados las interpretan según su propia configuración. Los campos de texto mantienen sus atajos nativos de macOS y se conservan las combinaciones con Option para escribir caracteres.
+
+La búsqueda resalta las coincidencias visibles en amarillo y la seleccionada en naranja, con un contador **posición / total**. Busca texto literal sin distinguir mayúsculas y minúsculas, incluidas palabras partidas por el ancho del terminal y celdas Unicode. Conserva los colores y formatos. Abarca la pantalla actual y el scrollback retenido (las 1.000–100.000 filas configuradas), no el registro completo del disco. El recorrido se realiza en un trabajador cancelable y espera brevemente al escribir. Los resultados usan una captura estable para que la salida nueva no mueva la coincidencia que estás leyendo. El botón de actualizar incluye la salida reciente; cambiar el tamaño actualiza la captura con las nuevas dimensiones. Cada ventana busca en su panel activo. Cerrar el buscador o escribir en el terminal devuelve su vista normal sin ejecutar ningún comando.
+
+Al actualizar desde un servicio de sesiones anterior a esta búsqueda, los procesos existentes siguen ejecutándose. La barra indica que el servicio necesita actualizarse; reinicia el Mac cuando puedas terminar esos procesos. Reabrir únicamente la aplicación mantiene el servicio anterior vivo deliberadamente.
 
 ## Enlaces inteligentes (inspirados en iTerm2, sin añadir peso)
 
